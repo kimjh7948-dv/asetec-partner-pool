@@ -302,7 +302,7 @@ input:focus,select:focus,textarea:focus{border-color:var(--ink);box-shadow:0 0 0
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.min.js"></script>
 <script src="config.js"></script>
 <style>
-#ppGate{position:fixed;inset:0;z-index:9999;background:linear-gradient(135deg,#0f2747,#1d4f8f);display:flex;align-items:center;justify-content:center;padding:16px;font-family:inherit}
+#ppGate{color-scheme:light;color:#1a2433;position:fixed;inset:0;z-index:9999;background:linear-gradient(135deg,#0f2747,#1d4f8f);display:flex;align-items:center;justify-content:center;padding:16px;font-family:inherit}
 .ppbox{background:#fff;border-radius:16px;box-shadow:0 20px 60px rgba(0,0,0,.25);width:100%;max-width:380px;padding:28px}
 .pplogo{font-weight:800;letter-spacing:.12em;color:#1d4f8f;font-size:13px}
 .ppbox h2{margin:6px 0 4px;font-size:21px}.ppsub{color:#667;margin:0 0 16px;font-size:14px}
@@ -312,6 +312,11 @@ input:focus,select:focus,textarea:focus{border-color:var(--ink);box-shadow:0 0 0
 #ppForm input{display:block;width:100%;box-sizing:border-box;margin-top:4px;padding:10px;border:1px solid #d5dbe5;border-radius:8px;font:inherit}
 .ppgo{width:100%;padding:11px;border:0;border-radius:8px;background:#1d4f8f;color:#fff;font:inherit;font-weight:700;cursor:pointer}.ppgo:disabled{opacity:.6}
 .pperr{color:#c0392b;font-size:13px;min-height:18px;margin-bottom:6px}.ppnote{font-size:12px;color:#889;margin:14px 0 0}
+.ppup[hidden],#ppGate [hidden]{display:none!important}
+.ppbox h2{color:#0f2747!important}.ppsub{color:#556!important}
+#ppForm label{color:#223!important}
+#ppForm input{background:#fff!important;color:#111!important;-webkit-text-fill-color:#111}
+.pptabs button{color:#334!important}.pptabs button.on{color:#fff!important}
 .pplogout{margin-top:6px}
 </style>
 <script src="sb-shim.js"></script>
