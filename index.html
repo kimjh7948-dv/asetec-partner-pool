@@ -368,7 +368,7 @@ function arr(v){return v==null?[]:[].concat(v)}
 function num(v){const n=Number(String(v||"").replace(/[^0-9.]/g,""));return v===""||v==null||isNaN(n)?null:n}
 
 /* ---------- 상태 ---------- */
-let db=null,user=null,uid=null,isAdmin=false,preview=false,browse=false;
+let db=null,user=null,uid=null,isAdmin=false,preview=false,browse=false,staffRole=null,staffName="";
 let view="";
 const S={entities:null,contracts:{},settlements:{},ackCache:{},myAcks:{},partners:{},approvals:{},projects:{},deals:{},refcodes:{},rates:null,me:undefined,myAp:undefined,myDeal:undefined,myPriv:undefined,myItems:{},loaded:{}};
 let subs=[];let drawerSubs=[];let editing=false;let renderQueued=false;
@@ -385,16 +385,18 @@ function watchDoc(path,key){
   const t=setTimeout(()=>{if(!S.loaded[key]){S.loaded[key]="slow";queueRender()}},10000);
   subs.push(db.doc(path).onSnapshot(d=>{S[key]=d.exists?d.data():null;if(!d.metadata.fromCache){S.loaded[key]=true;clearTimeout(t)}queueRender()},e=>{clearTimeout(t);S.loaded[key]="error";S[key]=S[key]===undefined?null:S[key];queueRender()}));
 }
-function role(){return (isAdmin?!preview:browse)?"admin":"partner"}
+function role(){if(isAdmin)return preview?"partner":"admin";if(staffRole)return "staff";return browse?"admin":"partner"}
 
 /* ---------- 부트 ---------- */
 (async function boot(){
+  if(document.readyState==="loading")await new Promise(r=>document.addEventListener("DOMContentLoaded",r)); // eval.js까지 로드된 뒤 시작
   const c=window.claude;
   if(!c||!c.use){showNoDb("데이터 서버에 연결하지 못했습니다. 잠시 후 새로고침해 주세요.");return}
   try{[db,user]=await Promise.all([c.use("db"),c.use("user")])}catch(e){}
   if(!db){showNoDb("로그인한 상태에서 열어야 가입·승인·협의 데이터를 사용할 수 있습니다.");return}
   try{uid=user?await user.id():null}catch(e){}
   try{isAdmin=user?!!(await user.canEdit()):false}catch(e){}
+  try{const st=user&&user.staff?await user.staff():null;staffRole=st&&st.role||null;staffName=st&&st.name||""}catch(e){}
   start();
 })();
 function showNoDb(t){$("#main").innerHTML=`<div class="head"><div><h1>아세테크 협력 파트너 풀</h1></div></div><div class="empty"><b>데이터에 연결할 수 없습니다</b>${esc(t)}</div>`;$("#sidefoot").textContent=""}
@@ -405,7 +407,9 @@ function start(){
   if(role()==="admin"){
     view=view&&ADMIN_VIEWS[view]?view:"dash";
     watchColl("partners","partners");watchColl("approvals","approvals");watchColl("projects","projects");
-    watchColl("deals","deals");watchColl("refcodes","refcodes");watchColl("contracts","contracts");watchColl("settlements","settlements");watchDoc("settings/entities","entities");watchDoc("rates/standard","rates");
+    watchColl("deals","deals");watchColl("refcodes","refcodes");watchColl("contracts","contracts");watchColl("settlements","settlements");watchDoc("settings/entities","entities");watchDoc("rates/standard","rates");evWatch();
+  }else if(role()==="staff"){
+    view="eval";evWatch();
   }else{
     view=view&&PARTNER_VIEWS[view]?view:"home";
     S.me=undefined;S.myAp=undefined;S.myItems={};
@@ -417,19 +421,20 @@ function start(){
 function renderSideFoot(){
   const f=$("#sidefoot");
   const r=role();
-  f.innerHTML=`<span class="rolechip"><i></i>${r==="admin"?(isAdmin?"아세테크 관리자":"관리자 화면 둘러보기 (읽기 전용)"):(isAdmin?"파트너 화면 미리보기":"협력 파트너")}</span>`+
+  f.innerHTML=`<span class="rolechip"><i></i>${r==="staff"?(staffRole==="eval"?"아세테크 평가자":"아세테크 열람자 (구매·영업)"):r==="admin"?(isAdmin?"아세테크 관리자":"관리자 화면 둘러보기 (읽기 전용)"):(isAdmin?"파트너 화면 미리보기":"협력 파트너")}</span>`+
    (isAdmin?`<button class="btn ghost sm" id="togglePreview">${r==="admin"?"파트너 화면 보기":"관리자 화면 보기"}</button>`:"");
   const b=$("#togglePreview");if(b)b.onclick=()=>{if(isAdmin)preview=!preview;else browse=!browse;view="";start()};
 }
 
 /* ---------- 내비 ---------- */
-const ADMIN_VIEWS={dash:"현황판",msg:"메시지",pool:"파트너 풀",approve:"가입 승인",projects:"프로젝트 협의",contracts:"계약",work:"투입 관리",settle:"정산",rates:"지역별 단가",refs:"추천인 관리"};
+const ADMIN_VIEWS={dash:"현황판",msg:"메시지",pool:"파트너 풀",eval:"협력사 평가",approve:"가입 승인",projects:"프로젝트 협의",contracts:"계약",work:"투입 관리",settle:"정산",rates:"지역별 단가",refs:"추천인 관리"};
 const PARTNER_VIEWS={home:"내 현황",msg:"메시지",offers:"프로젝트 제안",work:"계약·투입",pay:"정산",profile:"내 정보",refer:"추천하기"};
 function pendingCount(){return Object.keys(S.partners).filter(id=>{const a=S.approvals[id];return !a||a.status==="보류"}).length}
 function replyCount(){return Object.values(S.deals).filter(d=>d.lastPartnerAt&&(!d.lastAdminAt||d.lastPartnerAt>d.lastAdminAt)).length}
 function renderNav(){
   const nav=$("#nav");let items;
-  if(role()==="admin"){items=Object.entries(ADMIN_VIEWS).map(([k,l])=>{let c=0;if(k==="approve")c=pendingCount();if(k==="projects")c=replyCount();if(k==="msg")c=chatUnreadAdmin();return [k,l,c]})}
+  if(role()==="staff"){items=[["eval","협력사 평가",0]]}
+  else if(role()==="admin"){items=Object.entries(ADMIN_VIEWS).map(([k,l])=>{let c=0;if(k==="approve")c=pendingCount();if(k==="projects")c=replyCount();if(k==="msg")c=chatUnreadAdmin();return [k,l,c]})}
   else{
     const ap=S.myAp&&S.myAp.status;
     if(!S.me||ap!=="승인")items=[["home",S.me?"가입 신청 현황":"회원가입",0]].concat(S.me?[["msg","메시지",chatUnreadPartner()],["profile","신청 정보 수정",0]]:[]);
@@ -442,7 +447,8 @@ function renderNav(){
 function render(){
   const m=$("#main");
   if(view!=="msg")stopChat();
-  if(role()==="admin")(ADMIN_R[view]||ADMIN_R.dash)(m);
+  if(role()==="staff")ADMIN_R.eval(m);
+  else if(role()==="admin")(ADMIN_R[view]||ADMIN_R.dash)(m);
   else renderPartner(m);
 }
 function loadNote(keys){const st=keys.map(k=>S.loaded[k]);if(st.includes("error"))return `<div class="note bad">일부 데이터를 불러오지 못했습니다. 페이지를 다시 열어 주세요.</div>`;if(st.includes("slow"))return `<div class="note">데이터 서버 응답이 늦습니다. 표시된 내용이 최신이 아닐 수 있습니다.</div>`;return ""}
@@ -609,7 +615,7 @@ function openPartner(id){
   const a=S.approvals[id]||{};
   const d=openDrawer(p.name,`${esc(p.company||"")} ${apPill(a.status)}`);
   const rr=p.regionRates||{};
-  d.innerHTML=`
+  d.innerHTML=`${typeof evPartnerLine==="function"?evPartnerLine(id):""}
    <div class="row"><button class="btn accent sm" type="button" data-chat="${esc(id)}">메시지 보내기</button>${p.phone?`<a class="btn ghost sm" href="tel:${esc(String(p.phone).replace(/[^0-9+]/g,""))}">전화 걸기</a>`:""}</div>
    <div class="panel"><dl class="kv">
     <dt>구분</dt><dd>${esc(p.entity||"")}${p.teamSize>1?` · ${esc(p.teamSize)}명`:""}</dd>
@@ -1410,6 +1416,7 @@ const ICONS={
  offers:'<path d="M22 12h-6l-2 3h-4l-2-3H2"/><path d="M5.45 5.11 2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11z"/>',
  pay:'<rect x="2" y="5" width="20" height="14" rx="2"/><path d="M2 10h20M6 15h4"/>',
  profile:'<path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/>',
+ eval:'<path d="M12 2l3.09 6.26L22 9.27l-5 4.87 1.18 6.88L12 17.77l-6.18 3.25L7 14.14 2 9.27l6.91-1.01z"/>',
  refer:'<path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M19 8v6M22 11h-6"/>'
 };
 function icon(k){return `<svg class="ic" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICONS[k]||ICONS.dash}</svg>`}
@@ -1424,3 +1431,4 @@ function openDrawer(title,subHtml){
 function closeDrawer(){stopDrawerSubs();$("#drawerRoot").innerHTML=""}
 document.addEventListener("keydown",e=>{if(e.key==="Escape"&&$("#drawerRoot").innerHTML)closeDrawer()});
 </script>
+<script src="eval.js"></script>

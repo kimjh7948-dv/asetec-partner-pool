@@ -6,7 +6,7 @@
   const sb = window.supabase.createClient(CFG.url, CFG.key, {auth:{persistSession:true,autoRefreshToken:true}});
   window.ppSupabase = sb;
 
-  let ME = null, ADMIN = false;
+  let ME = null, ADMIN = false, STAFF = null;
   const listeners = new Set();   // {kind:'doc'|'coll', path, order, fire}
   let channel = null, pollT = null;
 
@@ -93,7 +93,7 @@
       onSnapshot: (cb, ecb) => watch("coll", path, order, cb, ecb)};
   }
   const db = {doc: docRef, collection: p => collRef(p)};
-  const user = {id: async () => ME && ME.id, canEdit: async () => ADMIN, email: () => ME && ME.email};
+  const user = {id: async () => ME && ME.id, canEdit: async () => ADMIN, staff: async () => STAFF, email: () => ME && ME.email};
   const downloads = {save: async ({filename, data, mimeType}) => {
     const blob = new Blob(["﻿" + data], {type: mimeType || "text/csv;charset=utf-8"});
     const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = filename; document.body.appendChild(a); a.click();
@@ -157,6 +157,7 @@
     if(!session){ showGate(); return false }
     ME = session.user;
     try{ const {data} = await sb.rpc("pp_is_admin"); ADMIN = !!data }catch(e){}
+    try{ const {data, error} = await sb.rpc("pp_staff_me"); if(!error && data) STAFF = data }catch(e){}
     new MutationObserver(addLogout).observe(document.body, {childList:true, subtree:true});
     return true;
   })();
