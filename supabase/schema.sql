@@ -101,3 +101,18 @@ create trigger pp_block_open_signup before insert on auth.users
 do $$ begin
   alter publication supabase_realtime add table public.docs;
 exception when duplicate_object then null; end $$;
+
+-- (2026-12-05 수정) 가입 허용 방식: Edge Function이 pending_signup에 이메일을 남기면 5분 안에 한 번 가입 허용
+create table if not exists public.pending_signup (email text primary key, created_at timestamptz not null default now());
+alter table public.pending_signup enable row level security;
+revoke select, insert, update, delete on public.pending_signup from anon, authenticated;
+create or replace function public.pp_block_open_signup() returns trigger
+language plpgsql security definer set search_path = public as $$
+begin
+  if not exists (select 1 from public.pending_signup p
+                 where p.email = lower(new.email) and p.created_at > now() - interval '5 minutes') then
+    raise exception 'signup requires access code';
+  end if;
+  delete from public.pending_signup where email = lower(new.email);
+  return new;
+end $$;
