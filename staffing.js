@@ -47,7 +47,7 @@
     const typeFits = arr(p.types).includes(request.type);
     const searchFields = [p.skills,...arr(p.careers).map(c=>c?.tech)].map(normalize);
     const skills = arr(request.skills).map(skill=>({skill,found:searchFields.some(field=>field.includes(normalize(skill)))}));
-    const overlapping = contracts.some(c=>{
+    const overlapping = contracts.filter(c=>{
       const contractStart = calendarDay(c.start);
       const contractEnd = calendarDay(c.end);
       return (contractStart===null||contractStart<=end)&&(contractEnd===null||contractEnd>=start);
@@ -68,20 +68,23 @@
     if(lastConfirm<=0||Math.floor((now-lastConfirm)/864e5)>STALE_DAYS) review.push("투입 상태 재확인");
     if(status==="busy") review.push("현재 수행 중");
     if(status!=="free"&&status!=="busy"&&(from===null||from<=today)) review.push("가용 일정 미확정");
-    if(overlapping) review.push("기존 계약 일정 겹침");
+    if(overlapping.some(c=>!c.staffingState)) review.push("기존 계약 일정 겹침");
+    if(overlapping.some(c=>c.staffingState)) review.push("다른 투입 가예약·확정 일정 겹침");
     if(skills.some(s=>!s.found)) review.push("필수 기술 확인 필요");
     if(headcount<request.heads) review.push("부분 충원 후보");
     if(request.budget&&!rate) review.push("희망 단가 미입력");
     if(request.budget&&rate&&unit!==request.unit) review.push("단가 기준 비교 필요");
     if(end<today) review.push("요청 일정 경과");
 
-    return {id,p,typeFits,status,lastConfirm,headcount,regions,skills,rate,unit,mismatch,review,
+    return {id,p,typeFits,status,lastConfirm,headcount,regions,skills,rate,unit,mismatch,review,restricted,
       fit:mismatch.length?"mismatch":review.length?"review":"match"};
   }
 
-  function candidateRow(c){
+  function candidateRow(c,offer,canSend){
     const p = c.p;
     const fit = FIT[c.fit];
+    const online = !p.offline&&/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(c.id);
+    const canStart = canSend&&!c.restricted&&online&&(!offer||offer.staffingState==="declined");
     return `<tr role="row" data-candidate="${esc(c.id)}" data-fit="${c.fit}">
       <th scope="row" role="rowheader"><b>${esc(p.name||"이름 미입력")}</b>${p.company?'<div class="small muted">'+esc(p.company)+'</div>':""}${p.offline?'<div class="small muted">직접 등록</div>':""}</th>
       <td role="cell" class="staffing-fit"><span class="pill ${fit.style}">${fit.label}</span>
@@ -91,10 +94,11 @@
       <td role="cell" data-label="필수 기술">${c.skills.length?c.skills.map(s=>'<div class="small '+(s.found?"":"staffing-missing")+'">'+esc(s.skill)+' · '+(s.found?"등록":"미확인")+'</div>').join(""):'<span class="small muted">요청 조건 없음</span>'}</td>
       <td role="cell" data-label="가능 지역·인원">${esc(c.regions.join(", ")||"지역 미입력")}<div class="small muted">등록 ${esc(c.headcount)}명</div></td>
       <td role="cell" data-label="희망 단가">${c.rate?esc(won(c.rate))+'<div class="small muted">'+esc(c.unit||"단위 미입력")+'</div>':'<span class="muted">미입력</span>'}</td>
+      <td role="cell" data-label="제안">${canStart?`<button type="button" class="btn ghost sm" data-send="${esc(c.id)}">${offer?"다시 제안":"제안 보내기"}</button>`:offer?`<button type="button" class="btn ghost sm" data-staffing-offer="${esc(offer.id)}">${STAFFING_STATES[staffingState(offer)]?.[0]||"제안 보기"}</button>`:`<span class="small muted">${online?"–":"온라인 계정 없음"}</span>`}</td>
     </tr>`;
   }
 
-  function candidateTable(request,filter){
+  function candidateTable(request,filter,offers,canSend){
     const feeds = ["partners","approvals","contracts","evcos_raw"];
     if(feeds.some(key=>S.loaded[key]!==true)){
       return loadNote(feeds)||'<p class="small muted" role="status">파트너·계약·평가 정보를 불러오는 중입니다.</p>';
@@ -106,6 +110,13 @@
       list.push(contract);
       byPartner.set(contract.partnerId,list);
     }
+    const selectedIDs=new Set(offers.map(offer=>offer.id));
+    for(const [id,offer] of Object.entries(S.staffingOffers)){
+      if(selectedIDs.has(id)||!["held","confirmed"].includes(staffingState(offer)))continue;
+      const list=byPartner.get(offer.partnerId)||[];
+      list.push(offer);
+      byPartner.set(offer.partnerId,list);
+    }
     const restricted = new Set(Object.values(S.evcos_raw).filter(c=>c.status==="거래제한").map(c=>c.partnerId));
     const now = Date.now();
     const today = seoulToday(now);
@@ -113,6 +124,7 @@
       .map(id=>evaluateCandidate(id,S.partners[id],request,byPartner.get(id)||[],restricted.has(id),today,now))
       .sort((a,b)=>FIT[a.fit].order-FIT[b.fit].order||Number(b.typeFits)-Number(a.typeFits)||a.mismatch.length-b.mismatch.length||a.review.length-b.review.length||b.lastConfirm-a.lastConfirm||String(a.p.name).localeCompare(String(b.p.name),"ko"));
     const rows = filter?scored.filter(row=>row.fit===filter):scored;
+    const latestByPartner = new Map(offers.slice().reverse().map(offer=>[offer.partnerId,offer]));
     const count = scored.filter(row=>row.fit==="match").length;
     const summary = `<p class="small muted staffing-result">등록 조건 일치 ${count}건 / 승인 후보 ${scored.length}건${filter?" · 표시 "+rows.length+"건":""}</p>`;
     if(!rows.length){
@@ -122,12 +134,12 @@
       <div class="tablewrap staffing-table" role="region" tabindex="0" aria-label="투입 후보 비교 표">
         <table role="table"><thead><tr>
           <th scope="col">파트너</th><th scope="col">비교 결과</th><th scope="col">투입 상태</th>
-          <th scope="col">필수 기술</th><th scope="col">가능 지역·인원</th><th scope="col">희망 단가</th>
-        </tr></thead><tbody role="rowgroup">${rows.map(candidateRow).join("")}</tbody></table>
+          <th scope="col">필수 기술</th><th scope="col">가능 지역·인원</th><th scope="col">희망 단가</th><th scope="col">제안</th>
+        </tr></thead><tbody role="rowgroup">${rows.map(row=>candidateRow(row,latestByPartner.get(row.id),canSend)).join("")}</tbody></table>
       </div>`;
   }
 
-  window.mountProjectStaffing = function(host,projectId,project){
+  window.mountProjectStaffing = function(host,projectId,project,preferredRequest){
     host.innerHTML = `<div class="staffing-heading">
       <h2 id="staffingTitle">역할별 투입 요청</h2>
       ${isAdmin?'<button type="button" class="btn staffing-new">투입 요청 추가</button>':""}
@@ -140,6 +152,7 @@
           <div><h3>후보 비교</h3><p class="small muted staffing-conditions"></p></div>
           <label class="f staffing-filter" for="staffingFit"><span>비교 결과</span><select id="staffingFit" aria-label="비교 결과">${options(Object.values(FIT).map(f=>f.label),"","전체")}</select></label>
         </div>
+        <div class="staffing-offer-list"></div>
         <div class="staffing-results"></div>
       </section>
     </div>`;
@@ -150,29 +163,67 @@
     const comparison = host.querySelector(".staffing-comparison");
     const conditionSummary = host.querySelector(".staffing-conditions");
     const resultBox = host.querySelector(".staffing-results");
+    const offerList = host.querySelector(".staffing-offer-list");
     const filter = host.querySelector(".staffing-filter select");
     const add = host.querySelector(".staffing-new");
     let requests = new Map();
-    let selected = "";
+    let selected = preferredRequest;
     let loaded = false;
     let readFailed = false;
     let lastResults = "";
     let lastList = "";
+    let lastOffers = "";
+
+    function selectedOffers(){
+      return Object.entries(S.staffingOffers)
+        .filter(([,offer])=>offer.projectId===projectId&&offer.requestId===selected)
+        .map(([id,offer])=>({...offer,id}))
+        .sort((a,b)=>(b.createdAt||0)-(a.createdAt||0));
+    }
+
+    function renderOffers(offers){
+      if(!offers.length)return loadNote(["staffingOffers"]);
+      const sum = state=>offers.filter(o=>staffingState(o)===state).reduce((n,o)=>n+o.heads,0);
+      return `<div class="staffing-offer-summary"><strong>제안 ${offers.length}건</strong><span>가예약 ${sum("held")}명 · 투입 확정 ${sum("confirmed")}명</span></div>
+        <div class="staffing-offer-buttons">${offers.map(o=>`<button type="button" class="btn ghost sm" data-staffing-offer="${esc(o.id)}">${esc(o.partnerName||"파트너")} ${staffingStatePill(o)}</button>`).join("")}</div>`;
+    }
 
     function drawCandidates(){
       const request = readFailed?null:requests.get(selected);
       comparison.hidden = !request;
       if(!request) return;
+      const offers = selectedOffers();
+      const offerHTML = renderOffers(offers);
+      if(lastOffers!==offerHTML)offerList.innerHTML=lastOffers=offerHTML;
       const key = Object.keys(FIT).find(key=>FIT[key].label===filter.value)||"";
       conditionSummary.textContent = [request.type,request.region,period(request),request.heads+"명",
         request.budget?won(request.budget)+" "+request.unit+" 이하":""].filter(Boolean).join(" · ");
-      const html = candidateTable(request,key);
+      const projectStatus = (S.projects[projectId]||project).status;
+      const canSend = isAdmin&&S.loaded.staffingOffers===true&&!["완료","취소"].includes(projectStatus)&&calendarDay(request.end)>=seoulToday();
+      const html = candidateTable(request,key,offers,canSend);
       if(lastResults===html) return;
       lastResults = html;
       resultBox.innerHTML = html;
     }
-    host.refreshCandidates = drawCandidates;
+    host.refreshCandidates = drawRequests;
     filter.onchange = drawCandidates;
+    comparison.onclick=event=>{
+      const link=event.target.closest("button[data-send],button[data-staffing-offer]");
+      if(!link)return;
+      const requestID=selected;
+      if(link.dataset.staffingOffer){
+        const offer=S.staffingOffers[link.dataset.staffingOffer];
+        if(offer)openOffer(offer.partnerId,link.dataset.staffingOffer,()=>openProject(projectId,requestID));
+      }else if(S.partners[link.dataset.send]&&requests.has(requestID)){
+        editor.hidden=false;
+        content.hidden=true;
+        add.hidden=true;
+        staffingSendForm(editor,projectId,requestID,requests.get(requestID),link.dataset.send,()=>{
+          closeForm();
+          if(link.isConnected)link.focus();
+        },()=>{closeForm();drawRequests();});
+      }
+    };
 
     function drawRequests(){
       let html = lastList;
@@ -183,7 +234,7 @@
       }else if(requests.size){
         html = '<div role="group" aria-label="투입 요청 목록">'+Array.from(requests,([id,r])=>
           `<button type="button" class="staffing-request" data-request="${esc(id)}" aria-pressed="${id===selected}"><b>${esc(r.role)}</b><span>${esc(r.region)} · ${esc(r.heads)}명</span><span>${esc(period(r))}</span></button>`
-        ).join("")+'</div>'+(isAdmin?'<button type="button" class="btn ghost sm staffing-edit">선택한 요청 수정</button>':"");
+        ).join("")+'</div>'+(isAdmin?(selectedOffers().length?'<p class="small muted">제안이 연결된 요청입니다. 조건을 변경하려면 새 요청을 추가해 주세요.</p>':'<button type="button" class="btn ghost sm staffing-edit">선택한 요청 수정</button>'):"");
       }
       if(html!==lastList){
         list.innerHTML = lastList = html;
