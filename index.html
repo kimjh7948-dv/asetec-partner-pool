@@ -425,6 +425,7 @@ function showNoDb(t){$("#main").innerHTML=`<div class="head"><div><h1>아세테�
 
 function start(){
   stopSubs();closeDrawer();editing=false;
+  startStaffingAlerts();
   S.loaded={};
   if(role()==="admin"){
     view=view&&ADMIN_VIEWS[view]?view:"dash";
@@ -449,14 +450,14 @@ function renderSideFoot(){
 }
 
 /* ---------- 내비 ---------- */
-const ADMIN_VIEWS={dash:"현황판",msg:"메시지",pool:"파트너 풀",cands:"후보함(서치)",eval:"협력사 평가",approve:"가입 승인",projects:"프로젝트 협의",contracts:"계약",work:"투입 관리",settle:"정산",rates:"지역별 단가",refs:"추천인 관리",taxo:"카테고리 관리"};
+const ADMIN_VIEWS={dash:"현황판",alerts:"알림",msg:"메시지",pool:"파트너 풀",cands:"후보함(서치)",eval:"협력사 평가",approve:"가입 승인",projects:"프로젝트 협의",contracts:"계약",work:"투입 관리",settle:"정산",rates:"지역별 단가",refs:"추천인 관리",taxo:"카테고리 관리"};
 const PARTNER_VIEWS={home:"내 현황",msg:"메시지",offers:"프로젝트 제안",work:"계약·투입",pay:"정산",profile:"내 정보",refer:"추천하기"};
 function pendingCount(){return Object.keys(S.partners).filter(id=>{const a=S.approvals[id];return !a||a.status==="보류"}).length}
 function replyCount(){return Object.values(S.deals).filter(d=>d.lastPartnerAt&&(!d.lastAdminAt||d.lastPartnerAt>d.lastAdminAt)).length}
 function renderNav(){
   const nav=$("#nav");let items;
   if(role()==="staff"){items=[["eval","협력사 평가",0]]}
-  else if(role()==="admin"){items=Object.entries(ADMIN_VIEWS).map(([k,l])=>{let c=0;if(k==="approve")c=pendingCount();if(k==="projects")c=replyCount();if(k==="msg")c=chatUnreadAdmin();return [k,l,c]})}
+  else if(role()==="admin"){items=Object.entries(ADMIN_VIEWS).filter(([k])=>isAdmin||k!=="alerts").map(([k,l])=>{let c=0;if(k==="alerts")c=staffingAlertCount();if(k==="approve")c=pendingCount();if(k==="projects")c=replyCount();if(k==="msg")c=chatUnreadAdmin();return [k,l,c]})}
   else{
     const ap=S.myAp&&S.myAp.status;
     if(!S.me||ap!=="승인")items=[["home",S.me?"가입 신청 현황":"회원가입",0]].concat(S.me?[["msg","메시지",chatUnreadPartner()],["profile","신청 정보 수정",0]]:[]);
@@ -469,7 +470,9 @@ function renderNav(){
 function render(){
   const m=$("#main");
   if(view!=="msg")stopChat();
-  if(view!=="work")stopWorkSubs();
+  if(view!=="work"){stopWorkSubs();attentionInspection=null;}
+  if(view!=="dash")attention.requestedAt=0;
+  if(view!=="settle")settlementAutoPreview=false;
   if(role()==="staff")ADMIN_R.eval(m);
   else if(role()==="admin")(ADMIN_R[view]||ADMIN_R.dash)(m);
   else renderPartner(m);
@@ -492,6 +495,7 @@ ADMIN_R.dash=function(m){
   const exN=Object.values(P).filter(p=>p.example).length;
   m.innerHTML=head("현황판","승인된 파트너의 투입 가능 상태와 협의 진행 상황입니다.")+loadNote(["partners","approvals","deals"])+(exN?`<div class="note info" style="margin-bottom:14px">화면을 둘러보실 수 있도록 <b>예시 데이터</b>(이름에 '예시' 표시, ${exN}명)를 넣어 두었습니다. 실제 파트너 등록을 시작할 때 지우면 됩니다.${isAdmin?` <button class="btn ghost sm" id="clearEx">예시 데이터 지우기</button> <span id="clearExConfirm"></span>`:""}</div>`:"")+`
   <div class="stack">
+   ${isAdmin?`<section class="panel attention-panel" id="adminAttention" aria-labelledby="adminAttentionTitle"></section>`:""}
    <div class="kpis">
     <div class="kpi"><span class="l">승인 파트너</span><span class="n">${ids.length}</span></div>
     <div class="kpi ${cnt("free")?"hl":""}"><span class="l">프리 (즉시 투입)</span><span class="n">${cnt("free")}</span></div>
@@ -512,6 +516,7 @@ ADMIN_R.dash=function(m){
     </div>
    </div>
   </div>`;
+  if(isAdmin)mountAdminAttention(m.querySelector("#adminAttention"));
   m.querySelectorAll("[data-offer]").forEach(r=>r.onclick=()=>{const [p,o]=r.dataset.offer.split("|");if(o)openOffer(p,o);else openPartner(p)});
   m.querySelectorAll(".gcard").forEach(b=>b.onclick=()=>{filters.group=b.dataset.g;filters.type="";view="pool";render();renderNav()});
   const ce=$("#clearEx");if(ce)ce.onclick=()=>{$("#clearExConfirm").innerHTML=`<button class="btn bad sm" id="clearExYes">예시 ${exN}명과 관련 프로젝트·협의를 모두 삭제</button>`;$("#clearExYes").onclick=clearExamples};
@@ -705,11 +710,15 @@ function projectForm(id){
    <label class="f"><span>상태</span><select name="status">${["준비","인력 섭외","진행","완료","취소"].map(s=>`<option ${p.status===s?"selected":""}>${s}</option>`).join("")}</select></label>
    <label class="f"><span>시작일</span><input type="date" name="start" value="${esc(p.start||"")}"></label>
    <label class="f"><span>종료일</span><input type="date" name="end" value="${esc(p.end||"")}"></label>
+   <label class="f"><span>알림 담당 관리자</span><select name="notificationAdminId" disabled><option>담당자 목록 불러오는 중…</option></select><small class="muted" data-contact-status aria-live="polite"></small></label>
    <label class="f wide"><span>필요 분야</span><div class="checks">${TYPES.map(t=>`<label><input type="checkbox" name="needs" value="${esc(t)}" ${arr(p.needs).includes(t)?"checked":""}>${esc(t)}</label>`).join("")}</div></label>
    <label class="f wide"><span>업무 범위·설비 개요 (제안 시 파트너에게 전달)</span><textarea name="scope">${esc(p.scope||"")}</textarea></label>
    <label class="f wide"><span>내부 메모 (파트너 비공개)</span><textarea name="memo">${esc(p.memo||"")}</textarea></label>
   </div><div class="row"><button class="btn" type="submit">${id?"저장":"프로젝트 등록"}</button></div></form>`;
-  $("#pf").onsubmit=async e=>{e.preventDefault();const o=fd(e.target);const data={entity:o.entity||"아세테크",title:o.title.trim(),customer:o.customer,site:o.site,region:o.region,status:o.status,start:o.start,end:o.end,needs:arr(o.needs),scope:o.scope,memo:o.memo,updatedAt:Date.now()};
+  const form=d.querySelector("#pf");
+  loadStaffingContacts(form.elements.notificationAdminId,form.querySelector("[data-contact-status]"),p.notificationAdminId);
+  form.onsubmit=async e=>{e.preventDefault();const o=fd(e.target);const data={entity:o.entity||"아세테크",title:o.title.trim(),customer:o.customer,site:o.site,region:o.region,status:o.status,start:o.start,end:o.end,needs:arr(o.needs),scope:o.scope,memo:o.memo,updatedAt:Date.now()};
+    if(o.notificationAdminId!==undefined)data.notificationAdminId=o.notificationAdminId||null;
     try{if(id){await db.doc("projects/"+id).update(data);toast("저장했습니다.");openProject(id)}else{const pid="p"+Date.now().toString(36)+rid(3);await db.doc("projects/"+pid).set(Object.assign(data,{createdAt:Date.now(),invites:[],by:uid}));toast("프로젝트를 등록했습니다.");S.projects[pid]=data;openProject(pid)}}catch(err){toast(errMsg(err))}};
 }
 function openProject(id,requestId=""){
@@ -748,7 +757,8 @@ function openProject(id,requestId=""){
      <label class="f"><span>제안 단가 (원)</span><input type="text" inputmode="numeric" name="price" placeholder="예: 350000"></label>
      <label class="f"><span>단위</span><select name="unit">${UNITS.map(u=>`<option>${u}</option>`).join("")}</select></label>
     </div>
-    <label class="f"><span>전달 메시지</span><textarea name="text" placeholder="업무 범위, 숙소·식대·장비 지원 여부, 회신 기한 등"></textarea></label>
+    <label class="f"><span>전달 메시지</span><textarea name="text" placeholder="업무 범위, 숙소·식대·장비 지원 여부"></textarea></label>
+    <p class="small muted">회신 기한은 제안 후 24시간입니다.</p>
     <div class="row"><button class="btn accent" type="submit">제안 보내기</button></div>
    </form>`;
   $("#offerForm").onsubmit=async e=>{e.preventDefault();const o=fd(e.target);await sendOffer(id,o)};
@@ -779,19 +789,22 @@ function offerContractDraft(puid,oid,item){
     unitPrice:item.agreedPrice,unit,role:item.role,dealOid:oid,type,start:item.start||project.start||"",
     end:item.end||project.end||"",status:"초안"});
 }
-function openOffer(puid,oid,returnToProject){
-  if(oid.startsWith("s_")) return openStaffingOffer(puid,oid,returnToProject);
+function openOffer(puid,oid,returnToProject,backLabel="역할 요청으로 돌아가기"){
+  if(oid.startsWith("s_")) return openStaffingOffer(puid,oid,returnToProject,backLabel);
   const mine=role()==="admin"?"admin":"partner";
   const d=openDrawer("프로젝트 협의","");
-  d.innerHTML=`<div id="ofHead"></div><div class="thread" id="ofThread"><p class="muted small">불러오는 중…</p></div><div id="ofCompose"></div>`;
+  d.innerHTML=`${returnToProject?'<div><button type="button" class="btn ghost sm" data-offer-back>'+esc(backLabel)+'</button></div>':""}<div id="ofHead"></div><div class="thread" id="ofThread"><p class="muted small">불러오는 중…</p></div><div id="ofCompose"></div>`;
+  if(returnToProject)d.querySelector("[data-offer-back]").onclick=returnToProject;
   const ref=db.doc(`deals/${puid}/items/${oid}`);
   let item=null;let msgs=[];
   const pname=()=>(S.partners[puid]&&S.partners[puid].name)||(S.me&&S.me.name)||"파트너";
   const drawHead=()=>{
     if(!item){$("#ofHead").innerHTML=`<div class="empty"><b>제안을 찾을 수 없습니다</b>삭제되었거나 볼 권한이 없습니다.</div>`;return}
+    const waiting=OFFER_OPEN.includes(item.status)&&(item.lastMsgBy??(item.status==="제안"?"admin":""))==="admin";
+    const deadline=waiting?staffingReplyDeadline(item):0;
     $(".drawer header h3").textContent=item.projectTitle||"프로젝트 협의";
     $("#ofHead").innerHTML=`<div class="panel"><div class="row" style="justify-content:space-between;margin-bottom:8px">${ofPill(item.status)}<span class="small muted">${mine==="admin"?esc(pname()):"아세테크"} · ${esc(fmtDate(item.createdAt))}</span></div>
-      <dl class="kv"><dt>고객사 / 현장</dt><dd>${esc(item.customer||"–")} / ${esc(item.site||"–")}</dd><dt>역할</dt><dd><b>${esc(item.role)}</b> · ${esc(item.heads||1)}명</dd><dt>지역 / 기간</dt><dd>${esc(item.region||"")} / ${esc(item.period||"–")}</dd><dt>업무 범위</dt><dd>${esc(item.scope||"–")}</dd></dl></div>
+      <dl class="kv"><dt>고객사 / 현장</dt><dd>${esc(item.customer||"–")} / ${esc(item.site||"–")}</dd><dt>역할</dt><dd><b>${esc(item.role)}</b> · ${esc(item.heads||1)}명</dd><dt>지역 / 기간</dt><dd>${esc(item.region||"")} / ${esc(item.period||"–")}</dd><dt>업무 범위</dt><dd>${esc(item.scope||"–")}</dd>${deadline?'<dt>회신 기한</dt><dd>'+esc(staffingTime(deadline))+' (한국 시간)</dd>':""}</dl></div>
       <div class="prices"><div><small>아세테크 제안</small><b>${won(item.adminPrice)}</b> <span class="small muted">${esc(item.unit||"")}</span></div><div><small>파트너 제시</small><b>${won(item.partnerPrice)}</b></div><div class="${item.agreedPrice?"hl":""}"><small>합의 단가</small><b>${item.agreedPrice?won(item.agreedPrice):"–"}</b></div></div>`;
   };
   const drawThread=()=>{const t=$("#ofThread");if(!t)return;
@@ -1235,8 +1248,9 @@ function workPanel(box,c,cid,mine){
        <label class="f"><span>검수 금액 (기성·마일스톤)</span><input type="number" min="0" step="1" name="amount"></label></div>
        <label class="f"><span>제목 / 파일 위치 (드라이브 링크 등)</span><input type="text" name="title" required placeholder="예: STK1_PLC_20270210.zip (공유드라이브/OO센터/산출물)"></label>
        <div class="row"><button class="btn sm" type="submit">산출물 제출</button></div></form>
-      ${D.length?`<div class="tablewrap" style="margin-top:10px"><table><thead><tr><th>마일스톤</th><th>종류</th><th>제목 / 위치</th><th class="num">금액</th><th>상태</th><th></th></tr></thead><tbody>${D.map(([id,x])=>`<tr><td class="small">${esc(x.milestone||"–")}<div class="muted">${esc(x.date||fmtDate(x.at))}</div></td><td><span class="tag">${esc(x.kind)}</span> <span class="mono small">${esc(x.version||"")}</span></td><td class="small">${esc(x.title)}</td><td class="num">${x.amount?won(x.amount):"–"}</td><td>${stP(x)}</td><td>${act("dlv",id,x)}</td></tr>`).join("")}</tbody></table></div>`:`<p class="small muted">아직 제출된 산출물이 없습니다.</p>`}</div>`;
+      ${D.length?`<div class="tablewrap" style="margin-top:10px"><table><thead><tr><th>마일스톤</th><th>종류</th><th>제목 / 위치</th><th class="num">금액</th><th>상태</th><th></th></tr></thead><tbody>${D.map(([id,x])=>`<tr data-inspection-row="${esc(id)}" tabindex="-1"><td class="small">${esc(x.milestone||"–")}<div class="muted">${esc(x.date||fmtDate(x.at))}</div></td><td><span class="tag">${esc(x.kind)}</span> <span class="mono small">${esc(x.version||"")}</span></td><td class="small">${esc(x.title)}</td><td class="num">${x.amount?won(x.amount):"–"}</td><td>${stP(x)}</td><td>${act("dlv",id,x)}</td></tr>`).join("")}</tbody></table></div>`:`<p class="small muted">아직 제출된 산출물이 없습니다.</p>`}</div>`;
     box.innerHTML=html;
+    highlightAttentionInspection(box,cid);
     const ids={att:"attF",logs:"logF",dlv:"dlvF"};
     const converters={
       att:o=>({...o,heads:Number(o.heads),manDays:Number(o.manDays)}),
@@ -1314,12 +1328,12 @@ ADMIN_R.work=function(m){
   if(!workSel&&cs.length)workSel=cs[0][0];
   m.innerHTML=head("투입 관리","시공은 출역·작업일보, 전문 분야는 업무일지·산출물로 관리합니다. 승인된 기록이 월 정산의 근거가 됩니다.")+loadNote(["contracts"])+
    (cs.length?`<div class="gtabs">${cs.map(([id,c])=>`<button class="gtab" data-c="${esc(id)}" aria-pressed="${id===workSel}"><b>${esc(c.partnerName)}</b><span>${esc(c.entity||"아세테크")} · ${esc(c.projectTitle)} · ${esc(ctTrack(c)==="site"?"시공 트랙":"전문 트랙")}</span></button>`).join("")}</div><div id="workBox" class="stack"></div>`:`<div class="empty"><b>체결된 계약이 없습니다</b>'계약' 메뉴에서 상태를 '체결'로 바꾸면 여기서 투입을 관리할 수 있습니다.</div>`);
-  m.querySelectorAll("[data-c]").forEach(b=>b.onclick=()=>{workSel=b.dataset.c;ADMIN_R.work(m)});
+  m.querySelectorAll("[data-c]").forEach(b=>b.onclick=()=>{attentionInspection=null;workSel=b.dataset.c;ADMIN_R.work(m)});
   if(workSel)workPanel($("#workBox"),S.contracts[workSel],workSel,"admin");
   editing=S.loaded.contracts===true; // 입력 중 스냅샷 재렌더 방지
 };
 /* 정산 */
-let settleMonth=thisMonth(),settlementContract="";
+let settleMonth=thisMonth(),settlementContract="",settlementAutoPreview=false;
 ADMIN_R.settle=function(m){renderSettlement(m)};
 async function exportCsv(list){
   const head=["정산월","계약주체","계약주체 사업자번호","파트너","프로젝트","계약유형","산정근거","지급총액","원천세","지방소득세","부가세","실지급액","파트너확인","상태"];
@@ -1483,6 +1497,7 @@ document.addEventListener("click",e=>{const b=e.target.closest("[data-chat]");if
 /* ---------- 메뉴 아이콘 ---------- */
 const ICONS={
  dash:'<rect x="3" y="3" width="7" height="9" rx="1.5"/><rect x="14" y="3" width="7" height="5" rx="1.5"/><rect x="14" y="12" width="7" height="9" rx="1.5"/><rect x="3" y="16" width="7" height="5" rx="1.5"/>',
+ alerts:'<path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9M10 21h4"/>',
  pool:'<path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/>',
  approve:'<path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="m16 11 2 2 4-4"/>',
  msg:'<path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/><path d="M8 9h8M8 13h5"/>',
@@ -1513,9 +1528,11 @@ function openDrawer(title,subHtml){
 function closeDrawer(){stopDrawerSubs();$("#drawerRoot").innerHTML=""}
 document.addEventListener("keydown",e=>{if(e.key==="Escape"&&$("#drawerRoot").innerHTML)closeDrawer()});
 </script>
+<script src="admin-attention.js"></script>
 <script src="settlement.js"></script>
 <script src="pool-plus.js"></script>
 <script src="staffing-offers.js"></script>
+<script src="staffing-alerts.js"></script>
 <script src="staffing.js"></script>
 <script src="eval.js"></script>
 </html>

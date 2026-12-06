@@ -108,7 +108,22 @@
     else if(data.path)ping(data.path);
     return data;
   }
-  const db = {doc: docRef, collection: p => collRef(p), staffingAction, settlementAction};
+  async function adminAttention(month,offsets){
+    const {data,error}=await sb.rpc("pp_admin_attention",{p_month:month,p_offsets:offsets});
+    if(error)throw fail(error);
+    return data;
+  }
+  async function staffingAlerts(offset,read){
+    const {data,error}=await sb.rpc("pp_admin_staffing_alerts",{p_offset:offset,p_read:read});
+    if(error)throw fail(error);
+    return data;
+  }
+  async function staffingAlertContacts(){
+    const {data,error}=await sb.rpc("pp_admin_staffing_contacts");
+    if(error)throw fail(error);
+    return data;
+  }
+  const db = {doc: docRef, collection: p => collRef(p), staffingAction, settlementAction, adminAttention, staffingAlerts, staffingAlertContacts};
   const user = {id: async () => ME && ME.id, canEdit: async () => ADMIN, staff: async () => STAFF, email: () => ME && ME.email};
   const downloads = {save: async ({filename, data, mimeType}) => {
     const blob = new Blob(["﻿" + data], {type: mimeType || "text/csv;charset=utf-8"});
