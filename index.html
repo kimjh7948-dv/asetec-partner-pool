@@ -1,3 +1,7 @@
+<!doctype html>
+<html lang="ko">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>아세테크 파트너 풀</title>
 <meta name="claude:viewport-fit-sides" content="cover">
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -284,6 +288,7 @@ input:focus,select:focus,textarea:focus{border-color:var(--ink);box-shadow:0 0 0
   .bub{max-width:86%}
 }
 </style>
+<link rel="stylesheet" href="staffing.css">
 
 <div class="app">
   <aside class="side">
@@ -355,7 +360,24 @@ function won(n){if(n==null||n===""||isNaN(n))return "–";return Number(n).toLoc
 function fmtDate(ms){if(!ms)return "–";const d=new Date(ms);return d.toLocaleDateString("ko-KR",{year:"2-digit",month:"2-digit",day:"2-digit"})}
 function fmtTime(ms){if(!ms)return "";return new Date(ms).toLocaleString("ko-KR",{month:"numeric",day:"numeric",hour:"2-digit",minute:"2-digit"})}
 function daysAgo(ms){return ms?Math.floor((Date.now()-ms)/864e5):9999}
-function effStatus(p){if(!p)return "later";if(p.availableFrom){const d=Math.ceil((new Date(p.availableFrom+"T00:00:00")-Date.now())/864e5);if(d<=0)return "free";if(d<=31)return "m1";if(d<=62)return "m2";return p.status==="busy"?"busy":"later"}return p.status||"later"}
+function calendarDay(value){
+  if(!/^\d{4}-\d{2}-\d{2}$/.test(value||""))return null;
+  const time=Date.parse(value+"T00:00:00Z");
+  return Number.isFinite(time)&&new Date(time).toISOString().slice(0,10)===value?time/864e5:null;
+}
+function seoulToday(now=Date.now()){
+  return Math.floor((now+9*3600000)/864e5);
+}
+function effStatus(p,today=seoulToday()){
+  const status=p?.status||"later";
+  if(status==="busy")return status;
+  const from=calendarDay(p?.availableFrom);
+  if(from===null)return status;
+  const days=from-today;
+  if(days<=0)return status==="free"?"free":"later";
+  if(days<=31)return "m1";
+  return days<=62?"m2":"later";
+}
 function stLabel(k){const s=STATUS.find(x=>x.k===k);return s?s.label:"미입력"}
 function stPill(k){return `<span class="pill st-${esc(k||"later")}">${esc(stLabel(k))}</span>`}
 function apPill(s){s=s||"대기";return `<span class="pill ap-${esc(s)}">${esc(s==="대기"?"승인 대기":s)}</span>`}
@@ -376,7 +398,7 @@ const filters={q:"",type:"",st:"",region:"",ap:"",group:""};
 
 function stopSubs(){try{stopWorkSubs()}catch(e){}try{stopChat()}catch(e){}subs.forEach(u=>{try{u()}catch(e){}});subs=[]}
 function stopDrawerSubs(){drawerSubs.forEach(u=>{try{u()}catch(e){}});drawerSubs=[]}
-function queueRender(){if(renderQueued)return;renderQueued=true;requestAnimationFrame(()=>{renderQueued=false;if(!editing)render();renderNav()})}
+function queueRender(){if(renderQueued)return;renderQueued=true;requestAnimationFrame(()=>{renderQueued=false;if(!editing)render();renderNav();$("#pjStaffing")?.refreshCandidates?.()})}
 function watchColl(path,key){
   const t=setTimeout(()=>{if(!S.loaded[key]){S.loaded[key]="slow";queueRender()}},10000);
   subs.push(db.collection(path).onSnapshot(snap=>{const m={};snap.docs.forEach(d=>{m[d.id]=d.data()});S[key]=m;if(!snap.metadata.fromCache){S.loaded[key]=true;clearTimeout(t)}else if(!S.loaded[key])S.loaded[key]="cache";queueRender()},e=>{clearTimeout(t);S.loaded[key]="error";queueRender()}));
@@ -660,7 +682,7 @@ function openPartner(id){
 ADMIN_R.projects=function(m){
   const pr=Object.entries(S.projects).sort((a,b)=>(b[1].createdAt||0)-(a[1].createdAt||0));
   m.innerHTML=head("프로젝트 협의","프로젝트를 만들고 적합한 파트너에게 역할·단가를 제안해 협의합니다.",`<button class="btn" id="newProj">새 프로젝트</button>`)+loadNote(["projects","deals"])+
-  (pr.length?`<div class="tablewrap"><table><thead><tr><th>프로젝트</th><th>계약주체</th><th>고객사 / 현장</th><th>지역</th><th>기간</th><th>필요 역할</th><th class="num">제안</th><th>상태</th></tr></thead><tbody>${pr.map(([id,p])=>`<tr class="click" data-id="${esc(id)}"><td><b>${esc(p.title)}</b></td><td>${entTag(p.entity)}</td><td>${esc(p.customer||"")}<div class="small muted">${esc(p.site||"")}</div></td><td>${esc(p.region||"")}</td><td class="small">${esc(p.start||"")} ~ ${esc(p.end||"")}</td><td>${arr(p.needs).map(t=>`<span class="tag">${esc(t)}</span>`).join("")}</td><td class="num">${arr(p.invites).length}</td><td><span class="tag">${esc(p.status||"준비")}</span></td></tr>`).join("")}</tbody></table></div>`:`<div class="empty"><b>등록된 프로젝트가 없습니다</b>'새 프로젝트'로 현장 정보와 필요 역할을 등록한 뒤 파트너에게 제안을 보내세요.</div>`);
+  (pr.length?`<div class="tablewrap"><table><thead><tr><th>프로젝트</th><th>계약주체</th><th>고객사 / 현장</th><th>지역</th><th>기간</th><th>필요 역할</th><th class="num">제안</th><th>상태</th></tr></thead><tbody>${pr.map(([id,p])=>`<tr class="click" data-id="${esc(id)}"><td><button class="project-link" type="button">${esc(p.title)}</button></td><td>${entTag(p.entity)}</td><td>${esc(p.customer||"")}<div class="small muted">${esc(p.site||"")}</div></td><td>${esc(p.region||"")}</td><td class="small">${esc(p.start||"")} ~ ${esc(p.end||"")}</td><td>${arr(p.needs).map(t=>`<span class="tag">${esc(t)}</span>`).join("")}</td><td class="num">${arr(p.invites).length}</td><td><span class="tag">${esc(p.status||"준비")}</span></td></tr>`).join("")}</tbody></table></div>`:`<div class="empty"><b>등록된 프로젝트가 없습니다</b>'새 프로젝트'로 현장 정보와 필요 역할을 등록한 뒤 파트너에게 제안을 보내세요.</div>`);
   m.querySelectorAll("tr[data-id]").forEach(r=>r.onclick=()=>openProject(r.dataset.id));
   $("#newProj").onclick=()=>projectForm();
 };
@@ -686,11 +708,14 @@ function projectForm(id){
 function openProject(id){
   const p=S.projects[id];if(!p)return;
   const d=openDrawer(p.title,`${esc(p.customer||"")} · ${esc(p.region||"")}`);
+  d.closest(".drawer").classList.add("project-drawer");
   const inv=arr(p.invites);
-  d.innerHTML=`<div class="panel"><dl class="kv"><dt>계약주체</dt><dd>${entTag(p.entity)}</dd><dt>현장</dt><dd>${esc(p.site||"–")}</dd><dt>기간</dt><dd>${esc(p.start||"")} ~ ${esc(p.end||"")}</dd><dt>상태</dt><dd>${esc(p.status||"준비")}</dd><dt>필요 분야</dt><dd>${arr(p.needs).map(t=>`<span class="tag">${esc(t)}</span>`).join("")||"–"}</dd><dt>업무 범위</dt><dd>${esc(p.scope||"–")}</dd>${p.memo?`<dt>내부 메모</dt><dd>${esc(p.memo)}</dd>`:""}</dl><div class="row" style="margin-top:10px"><button class="btn ghost sm" id="pjEdit">프로젝트 수정</button></div></div>
+  d.innerHTML=`<div class="panel project-summary"><dl class="kv"><dt>계약주체</dt><dd>${entTag(p.entity)}</dd><dt>현장</dt><dd>${esc(p.site||"–")}</dd><dt>기간</dt><dd>${esc(p.start||"")} ~ ${esc(p.end||"")}</dd><dt>상태</dt><dd>${esc(p.status||"준비")}</dd><dt>필요 분야</dt><dd>${arr(p.needs).map(t=>`<span class="tag">${esc(t)}</span>`).join("")||"–"}</dd><dt>업무 범위</dt><dd>${esc(p.scope||"–")}</dd>${p.memo?`<dt>내부 메모</dt><dd>${esc(p.memo)}</dd>`:""}</dl><div class="row" style="margin-top:10px"><button class="btn ghost sm" id="pjEdit">프로젝트 수정</button></div></div>
+   <section class="panel staffing-panel" id="pjStaffing" aria-labelledby="staffingTitle"></section>
    <div class="panel"><h2>제안·협의 현황</h2><div id="pjInv">${inv.length?"불러오는 중…":`<p class="small muted">아직 제안을 보낸 파트너가 없습니다.</p>`}</div></div>
    <div class="panel"><h2>파트너에게 제안 보내기</h2><div id="pjCand"></div></div>`;
   $("#pjEdit").onclick=()=>projectForm(id);
+  mountProjectStaffing($("#pjStaffing"),id,p);
   // 제안 현황: 각 제안 문서 구독
   const box=$("#pjInv");const items={};
   const draw=()=>{if(!inv.length)return;box.innerHTML=`<div class="tablewrap"><table><thead><tr><th>파트너</th><th>역할</th><th>상태</th><th class="num">아세테크 제안</th><th class="num">파트너 제시</th><th class="num">합의</th></tr></thead><tbody>${inv.map(x=>{const it=items[x.oid];const pn=(S.partners[x.puid]&&S.partners[x.puid].name)||x.name||"파트너";if(!it)return `<tr><td>${esc(pn)}</td><td colspan="5" class="muted small">불러오는 중</td></tr>`;return `<tr class="click" data-p="${esc(x.puid)}" data-o="${esc(x.oid)}"><td>${esc(pn)}${it.lastMsgBy==="partner"&&OFFER_OPEN.includes(it.status)?' <span class="cnt pill of-협의중">회신</span>':""}</td><td class="small">${esc(it.role||"")}</td><td>${ofPill(it.status)}</td><td class="num">${won(it.adminPrice)}</td><td class="num">${won(it.partnerPrice)}</td><td class="num">${it.agreedPrice?"<b>"+won(it.agreedPrice)+"</b>":"–"}</td></tr>`}).join("")}</tbody></table></div><p class="small muted" style="margin:6px 0 0">단위: ${esc([...new Set(Object.values(items).map(i=>i.unit))].join(", ")||"–")}</p>`;
@@ -1004,7 +1029,10 @@ PARTNER_VIEWS_R.home=function(m){
     ${need.length?`<div class="panel"><h2>회신이 필요한 제안</h2>${offerTable(need)}</div>`:""}
    </div>`;
   const save=async(patch)=>{try{await db.doc("partners/"+uid).update(Object.assign(patch,{statusAt:Date.now(),updatedAt:Date.now()}));toast("상태를 갱신했습니다.")}catch(e){toast(errMsg(e))}};
-  m.querySelectorAll("#stQuick button").forEach(b=>b.onclick=()=>save({status:b.dataset.k}));
+  m.querySelectorAll("#stQuick button").forEach(b=>b.onclick=()=>{
+    const status=b.dataset.k;
+    save(status==="free"?{status,availableFrom:""}:{status});
+  });
   $("#qFrom").onchange=e=>save({availableFrom:e.target.value});
   bindOfferRows(m);
 };
@@ -1431,4 +1459,6 @@ function openDrawer(title,subHtml){
 function closeDrawer(){stopDrawerSubs();$("#drawerRoot").innerHTML=""}
 document.addEventListener("keydown",e=>{if(e.key==="Escape"&&$("#drawerRoot").innerHTML)closeDrawer()});
 </script>
+<script src="staffing.js"></script>
 <script src="eval.js"></script>
+</html>
