@@ -56,3 +56,12 @@
 - 후보함 위쪽 `가입한 플랫폼` 카드: 실픽·위시켓·탤런트뱅크(기본 표시), 바로가기, 용도, 이용 순서, 계정 주체(아세테크/아세온/개인), 그 출처의 후보 수(누르면 필터).
 - 저장 위치 `settings/channels` (관리자 전용, 기존 RLS로 충분 — SQL 불필요).
 - 플랫폼에서 찾은 후보는 플랫폼 안에서만 의뢰·계약·결제하고 풀 가입을 권유하지 않습니다.
+
+### 담당 관리자 이메일
+
+1. `supabase/staffing-email.sql`을 적용합니다. 이후 새로 생성된 담당 관리자 알림이 발송 대기열에 들어갑니다.
+2. Resend에서 발신 도메인을 확인하고 Supabase Edge Function 비밀값에 `RESEND_API_KEY`, `PP_STAFFING_EMAIL_FROM`, `PP_STAFFING_EMAIL_WORKER_TOKEN`을 등록합니다. 작업 실행 토큰은 32자 이상의 무작위 값으로 만들고 Vault에도 같은 값을 넣습니다.
+3. `pp-staffing-email` Edge Function을 JWT 검증 없이 배포합니다. 이 함수는 자체 작업 실행 토큰을 검증해야 DB와 발송 서비스에 접근합니다. Vault에는 함수 주소 `pp_staffing_email_worker_url`과 작업 실행 토큰 `pp_staffing_email_worker_token`을 저장합니다.
+4. 웹을 배포한 뒤 `supabase/staffing-email-cron.sql`을 적용합니다. 메일 발송 작업은 기존 앱 알림 수집보다 1분 뒤에 5분 간격으로 실행됩니다. 발송 결과는 `pp_internal.staffing_email`에서, 함수의 예약 호출 결과는 `net._http_response`와 Edge Function 로그에서 확인합니다.
+
+메일 링크는 로그인 후 현재 담당자인지 확인하고 해당 제안·가예약을 엽니다. 이미 처리된 건이나 담당이 바뀐 건은 열리지 않습니다. 재시도에도 같은 발송 키를 사용하며, 인증된 주소와 현재 담당 여부를 발송 전에 다시 확인합니다.

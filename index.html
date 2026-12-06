@@ -420,6 +420,7 @@ function role(){if(isAdmin)return preview?"partner":"admin";if(staffRole)return 
   try{isAdmin=user?!!(await user.canEdit()):false}catch(e){}
   try{const st=user&&user.staff?await user.staff():null;staffRole=st&&st.role||null;staffName=st&&st.name||""}catch(e){}
   start();
+  openStaffingEmailLink();
 })();
 function showNoDb(t){$("#main").innerHTML=`<div class="head"><div><h1>아세테크 협력 파트너 풀</h1></div></div><div class="empty"><b>데이터에 연결할 수 없습니다</b>${esc(t)}</div>`;$("#sidefoot").textContent=""}
 
