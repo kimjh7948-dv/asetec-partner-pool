@@ -19,10 +19,10 @@ function staffingAlertCount(){
   return staffingAlertSession?.data?.unread||0;
 }
 
-async function refreshStaffingAlerts({offset=staffingAlertSession?.offset||0,read=null}={}){
+async function refreshStaffingAlerts({offset=staffingAlertSession?.offset||0,read=null,force=false}={}){
   const session=staffingAlertSession;
   if(!session)return;
-  if(session.loading&&!read&&offset===session.offset)return;
+  if(session.loading&&!read&&!force&&offset===session.offset)return;
   const request={};
   session.loading=request;
   session.offset=offset;
@@ -82,17 +82,56 @@ function drawStaffingAlerts(container){
   container.querySelectorAll("[data-staffing-alert]").forEach((button,index)=>{
     const row=data.rows[index];
     button.onclick=()=>{
-      openOffer(row.partnerId,row.offerId,()=>{
-        closeDrawer();
-        const target=Array.from(container.querySelectorAll("[data-staffing-alert]")).find(el=>el.dataset.staffingAlert===row.id);
-        (target||$("#refreshStaffingAlerts"))?.focus();
-      },"알림으로 돌아가기");
+      openStaffingAlert(row);
       if(row.unread)refreshStaffingAlerts({read:row.id});
     };
   });
   container.querySelector("[data-page=prev]")?.addEventListener("click",()=>refreshStaffingAlerts({offset:Math.max(0,data.offset-data.pageSize)}));
   container.querySelector("[data-page=next]")?.addEventListener("click",()=>refreshStaffingAlerts({offset:data.offset+data.pageSize}));
 }
+
+function openStaffingAlert(row){
+  openOffer(row.partnerId,row.offerId,()=>{
+    closeDrawer();
+    const buttons=document.querySelectorAll("#staffingAlertList [data-staffing-alert]");
+    const target=Array.from(buttons).find(button=>button.dataset.staffingAlert===row.id);
+    (target||$("#refreshStaffingAlerts"))?.focus();
+  },"알림으로 돌아가기");
+}
+
+async function openStaffingEmailLink(){
+  const hash=location.hash;
+  const match=hash.match(/^#staffing-email=([0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})$/i);
+  if(!db||!uid||!match)return;
+  if(!isAdmin){
+    toast("알림을 열려면 담당 관리자 계정으로 로그인해 주세요.");
+    return;
+  }
+  closeDrawer();
+  view="alerts";
+  editing=false;
+  if(preview){
+    preview=false;
+    start();
+  }else{
+    render();
+    renderNav();
+  }
+  try{
+    const row=await db.staffingEmailLink(match[1]);
+    if(location.hash!==hash||view!=="alerts")return;
+    history.replaceState(history.state,"",location.pathname+location.search);
+    if(!row){
+      toast("이미 처리됐거나 이 계정에서 열 수 없는 알림입니다.");
+      return;
+    }
+    openStaffingAlert(row);
+    refreshStaffingAlerts({force:true});
+  }catch{
+    if(location.hash===hash)toast("메일 알림을 열지 못했습니다. 페이지를 새로고침해 주세요.");
+  }
+}
+window.addEventListener("hashchange",openStaffingEmailLink);
 
 ADMIN_R.alerts=function(m){
   if(!$("#staffingAlertList")){

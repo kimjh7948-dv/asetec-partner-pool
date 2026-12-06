@@ -123,7 +123,12 @@
     if(error)throw fail(error);
     return data;
   }
-  const db = {doc: docRef, collection: p => collRef(p), staffingAction, settlementAction, adminAttention, staffingAlerts, staffingAlertContacts};
+  async function staffingEmailLink(link){
+    const {data,error}=await sb.rpc("pp_admin_staffing_email_link",{p_link:link});
+    if(error)throw fail(error);
+    return data;
+  }
+  const db = {doc: docRef, collection: p => collRef(p), staffingAction, settlementAction, adminAttention, staffingAlerts, staffingAlertContacts, staffingEmailLink};
   const user = {id: async () => ME && ME.id, canEdit: async () => ADMIN, staff: async () => STAFF, email: () => ME && ME.email};
   const downloads = {save: async ({filename, data, mimeType}) => {
     const blob = new Blob(["﻿" + data], {type: mimeType || "text/csv;charset=utf-8"});
