@@ -296,10 +296,10 @@ input:focus,select:focus,textarea:focus{border-color:var(--ink);box-shadow:0 0 0
     <nav class="nav" id="nav" aria-label="메뉴"></nav>
     <div class="side-foot" id="sidefoot"><span>불러오는 중…</span></div>
   </aside>
-  <main id="main">
+  <main id="mainwrap"><div class="subbar" id="subbar" hidden></div><div id="main">
     <div class="head"><div><h1>아세테크 협력 파트너 풀</h1><p>컨설턴트, 엔지니어, 시공팀, 시공인력, PLC·전기·네트워크 전문가를 한 곳에서 관리하고 프로젝트 조건을 협의합니다.</p></div></div>
     <div class="empty" id="boot"><b>데이터를 불러오는 중입니다</b>잠시만 기다려 주세요.</div>
-  </main>
+  </div></main>
 </div>
 <div id="drawerRoot"></div>
 <div id="toast" class="toast" hidden></div>
@@ -457,14 +457,38 @@ function replyCount(){return Object.values(S.deals).filter(d=>d.lastPartnerAt&&(
 function renderNav(){
   const nav=$("#nav");let items;
   if(role()==="staff"){items=[["eval","협력사 평가",0]]}
-  else if(role()==="admin"){items=Object.entries(ADMIN_VIEWS).filter(([k])=>isAdmin||k!=="alerts").map(([k,l])=>{let c=0;if(k==="alerts")c=staffingAlertCount();if(k==="approve")c=pendingCount();if(k==="projects")c=replyCount();if(k==="msg")c=chatUnreadAdmin();return [k,l,c]})}
+  else if(role()==="admin"){const cg=adminGroupOf(view);items=ADMIN_GROUPS.map(g=>[g.k,g.label,g.views.reduce((n,v)=>n+adminViewCount(v),0),g.icon,cg&&cg.k===g.k])}
   else{
     const ap=S.myAp&&S.myAp.status;
     if(!S.me||ap!=="승인")items=[["home",S.me?"가입 신청 현황":"회원가입",0]].concat(S.me?[["msg","메시지",chatUnreadPartner()],["profile","신청 정보 수정",0]]:[]);
     else items=Object.entries(PARTNER_VIEWS).map(([k,l])=>[k,l,k==="msg"?chatUnreadPartner():k==="offers"?Object.values(S.myItems).filter(i=>OFFER_OPEN.includes(i.status)&&i.lastMsgBy==="admin").length:0]);
   }
-  nav.innerHTML=items.map(([k,l,c])=>`<button data-v="${k}" ${k===view?'aria-current="page"':""}>${icon(k)}<span class="lb">${esc(l)}</span>${c?`<span class="cnt">${c}</span>`:""}</button>`).join("");
-  nav.querySelectorAll("button").forEach(b=>b.onclick=()=>{view=b.dataset.v;editing=false;render();renderNav();window.scrollTo(0,0)});
+  nav.innerHTML=items.map(([k,l,c,ic,on])=>`<button data-v="${k}" ${(on!==undefined?on:k===view)?'aria-current="page"':""}>${icon(ic||k)}<span class="lb">${esc(l)}</span>${c?`<span class="cnt">${c}</span>`:""}</button>`).join("");
+  nav.querySelectorAll("button").forEach(b=>b.onclick=()=>{const g=role()==="admin"&&ADMIN_GROUPS.find(x=>x.k===b.dataset.v);view=g?(adminLastView[g.k]||g.views[0]):b.dataset.v;goView(view)});
+  renderSubbar();
+}
+/* 관리자 메뉴 그룹: 왼쪽 5개 + 상단 탭, 메시지·알림은 오른쪽 위 아이콘 */
+const ADMIN_GROUPS=[
+  {k:"g_home",label:"홈",icon:"dash",views:["dash"]},
+  {k:"g_find",label:"인력 찾기",icon:"pool",views:["pool","cands","approve"]},
+  {k:"g_proj",label:"프로젝트",icon:"projects",views:["projects","contracts","work","settle"]},
+  {k:"g_eval",label:"협력사 평가",icon:"eval",views:["eval"]},
+  {k:"g_set",label:"설정",icon:"set",views:["taxo","rates","refs"]}
+];
+const ADMIN_TAB_LABEL={cands:"후보함(서치)"};
+const adminLastView={};
+function adminGroupOf(v){return ADMIN_GROUPS.find(g=>g.views.includes(v))}
+function adminViewCount(v){if(v==="alerts")return isAdmin?staffingAlertCount():0;if(v==="approve")return pendingCount();if(v==="projects")return replyCount();if(v==="msg")return chatUnreadAdmin();return 0}
+function goView(v){view=v;editing=false;render();renderNav();window.scrollTo(0,0)}
+function renderSubbar(){
+  const bar=$("#subbar");if(!bar)return;
+  if(role()!=="admin"){bar.hidden=true;bar.innerHTML="";return}
+  const g=adminGroupOf(view);if(g)adminLastView[g.k]=view;
+  const tabs=g&&g.views.length>1?g.views.map(v=>{const c=adminViewCount(v);return `<button class="sb-tab" data-v="${v}" ${v===view?'aria-current="page"':""}>${esc(ADMIN_TAB_LABEL[v]||ADMIN_VIEWS[v])}${c?`<span class="cnt">${c}</span>`:""}</button>`}).join(""):"";
+  const quick=[["msg","메시지"]].concat(isAdmin?[["alerts","알림"]]:[]).map(([v,l])=>{const c=adminViewCount(v);return `<button class="sb-icon" data-v="${v}" title="${l}" aria-label="${l}${c?` (새 항목 ${c}건)`:""}" ${v===view?'aria-current="page"':""}>${icon(v)}${c?`<span class="cnt">${c>99?"99+":c}</span>`:""}</button>`}).join("");
+  bar.hidden=false;
+  bar.innerHTML=`<nav class="sb-tabs" aria-label="하위 메뉴">${tabs||(g?`<span class="sb-title">${esc(g.label)}</span>`:`<span class="sb-title">${esc(ADMIN_VIEWS[view]||"")}</span>`)}</nav><div class="sb-quick">${quick}</div>`;
+  bar.querySelectorAll("button[data-v]").forEach(b=>b.onclick=()=>goView(b.dataset.v));
 }
 
 function render(){
@@ -1513,6 +1537,7 @@ const ICONS={
  profile:'<path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/>',
  eval:'<path d="M12 2l3.09 6.26L22 9.27l-5 4.87 1.18 6.88L12 17.77l-6.18 3.25L7 14.14 2 9.27l6.91-1.01z"/>',
  taxo:'<path d="M4 6h16M4 12h10M4 18h6"/><circle cx="18" cy="16" r="3"/>',
+ set:'<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/>',
  cands:'<circle cx="11" cy="11" r="7"/><path d="m21 21-4.3-4.3"/><path d="M11 8v6M8 11h6"/>',
  refer:'<path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M19 8v6M22 11h-6"/>'
 };
