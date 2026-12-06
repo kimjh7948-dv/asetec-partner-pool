@@ -19,7 +19,7 @@ function renderSettlement(main){
   const month=settleMonth;
   const [start,end]=monthRange(month);
   const all=Object.entries(S.contracts).filter(([,c])=>["체결","변경","종료"].includes(c.status)&&(!c.start||c.start<=end)&&(!c.end||c.end>=start));
-  if(settlementContract&&!all.some(([id])=>id===settlementContract))settlementContract="";
+  if(S.loaded.contracts===true&&settlementContract&&!all.some(([id])=>id===settlementContract))settlementContract="";
   const contracts=settlementContract?all.filter(([id])=>id===settlementContract):all;
   const rows=Object.entries(S.settlements).filter(([,x])=>x.month===month&&(!settlementContract||x.contractId===settlementContract))
     .map(([id,x])=>({...x,_id:id})).sort((a,b)=>String(a.projectTitle).localeCompare(String(b.projectTitle),"ko"));
@@ -57,6 +57,10 @@ function renderSettlement(main){
       if(isCurrent())area.textContent=settlementError(error);
     }finally{calculate.disabled=false}
   };
+  if(settlementAutoPreview&&!calculate.disabled){
+    settlementAutoPreview=false;
+    queueMicrotask(()=>{if(isCurrent()&&!calculate.disabled)calculate.click();});
+  }
   const saved=main.querySelector("#savedSettlement");
   const csv=main.querySelector("#csvBtn");
   if(!saved)return;

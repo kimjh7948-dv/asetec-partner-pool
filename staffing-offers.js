@@ -71,10 +71,10 @@ function staffingSendForm(editor,projectId,requestId,request,partnerId,onClose,o
   };
 }
 
-function openStaffingOffer(partnerId,offerId,returnToProject){
+function openStaffingOffer(partnerId,offerId,returnToProject,backLabel="역할 요청으로 돌아가기"){
   const admin=isAdmin&&role()==="admin";
   const drawer=openDrawer("투입 제안","");
-  drawer.innerHTML=`${returnToProject?'<div><button type="button" class="btn ghost sm" data-back>역할 요청으로 돌아가기</button></div>':""}
+  drawer.innerHTML=`${returnToProject?'<div><button type="button" class="btn ghost sm" data-back>'+esc(backLabel)+'</button></div>':""}
     <div class="staffing-offer-header"><p class="muted small">제안을 불러오는 중입니다.</p></div>
     <div class="staffing-offer-actions"></div>
     <section class="panel" aria-labelledby="staffingHistory"><h2 id="staffingHistory">제안·배정 기록</h2><div class="thread staffing-thread"></div></section>`;
