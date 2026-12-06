@@ -437,7 +437,7 @@ function start(){
     view=view&&PARTNER_VIEWS[view]?view:"home";
     S.me=undefined;S.myAp=undefined;S.myItems={};
     if(!uid){render();return}
-    watchDoc("partners/"+uid,"me");watchDoc("deals/"+uid,"myDeal");watchDoc("private/"+uid,"myPriv");watchDoc("approvals/"+uid,"myAp");watchColl("deals/"+uid+"/items","myItems");watchColl("contracts","contracts");watchColl("settlements","settlements");watchColl("work/"+uid+"/acks","myAcks");watchDoc("settings/entities","entities");
+    watchDoc("partners/"+uid,"me");watchDoc("deals/"+uid,"myDeal");watchDoc("private/"+uid,"myPriv");watchDoc("approvals/"+uid,"myAp");watchColl("deals/"+uid+"/items","myItems");watchColl("contracts","contracts");watchColl("settlements","settlements");watchColl("work/"+uid+"/acks","myAcks");watchDoc("settings/entities","entities");if(typeof ppWatchTax==="function")ppWatchTax();
   }
   renderSideFoot();render();renderNav();
 }
@@ -450,7 +450,7 @@ function renderSideFoot(){
 }
 
 /* ---------- 내비 ---------- */
-const ADMIN_VIEWS={dash:"현황판",alerts:"알림",msg:"메시지",pool:"파트너 풀",cands:"후보함(서치)",eval:"협력사 평가",approve:"가입 승인",projects:"프로젝트 협의",contracts:"계약",work:"투입 관리",settle:"정산",rates:"지역별 단가",refs:"추천인 관리"};
+const ADMIN_VIEWS={dash:"현황판",alerts:"알림",msg:"메시지",pool:"파트너 풀",cands:"후보함(서치)",eval:"협력사 평가",approve:"가입 승인",projects:"프로젝트 협의",contracts:"계약",work:"투입 관리",settle:"정산",rates:"지역별 단가",refs:"추천인 관리",taxo:"카테고리 관리"};
 const PARTNER_VIEWS={home:"내 현황",msg:"메시지",offers:"프로젝트 제안",work:"계약·투입",pay:"정산",profile:"내 정보",refer:"추천하기"};
 function pendingCount(){return Object.keys(S.partners).filter(id=>{const a=S.approvals[id];return !a||a.status==="보류"}).length}
 function replyCount(){return Object.values(S.deals).filter(d=>d.lastPartnerAt&&(!d.lastAdminAt||d.lastPartnerAt>d.lastAdminAt)).length}
@@ -1512,6 +1512,7 @@ const ICONS={
  pay:'<rect x="2" y="5" width="20" height="14" rx="2"/><path d="M2 10h20M6 15h4"/>',
  profile:'<path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/>',
  eval:'<path d="M12 2l3.09 6.26L22 9.27l-5 4.87 1.18 6.88L12 17.77l-6.18 3.25L7 14.14 2 9.27l6.91-1.01z"/>',
+ taxo:'<path d="M4 6h16M4 12h10M4 18h6"/><circle cx="18" cy="16" r="3"/>',
  cands:'<circle cx="11" cy="11" r="7"/><path d="m21 21-4.3-4.3"/><path d="M11 8v6M8 11h6"/>',
  refer:'<path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M19 8v6M22 11h-6"/>'
 };

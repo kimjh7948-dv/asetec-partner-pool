@@ -15,42 +15,74 @@ const PP_PILOT_AREA="부울경";
 const PP_REGION_AREAS={서울:["수도권"],경기:["수도권"],인천:["수도권"],강원:["강원"],충청:["충청"],전라:["호남"],경상:["부울경","대경"],제주:["제주"]};
 const PP_SIDO_AREA={},PP_SIDO_REGION={};PP_SIDO.forEach(([s,a,r])=>{PP_SIDO_AREA[s]=a;PP_SIDO_REGION[s]=r});
 
-/* 직무(공종) 태그: 그룹 → 태그 */
-const PP_WORKS=[
-  {k:"mech",label:"기계·설치(시공)",tags:["랙 설치","랙 철거·이전","자동창고(AS/RS) 설치","컨베이어 설치","컨베이어 철거·이설","소터 설치","셔틀·리프트 설치","AGV/AMR 설치","기구조립·셋업","제관·용접·조립","중량물 반입·이설","기계 정비·보수","설치 반장","설치 보조"]},
-  {k:"ctrl",label:"전기·제어",tags:["전기 배선·판넬","PLC 프로그래밍","PLC 시운전·장애대응","HMI/SCADA","서보·인버터","센서·I/O 점검"]},
-  {k:"design",label:"설계",tags:["기계 설계(설비·구조)","물류 레이아웃 설계","전기·제어 설계","랙·구조 계산","3D 모델링·시뮬레이션","도면 작성(CAD)"]},
-  {k:"sw",label:"S/W·IT",tags:["WCS 개발","WMS 개발","설비 연동(PLC 통신)","레거시(Delphi) 유지보수","네트워크·IT 인프라"]},
-  {k:"consult",label:"컨설팅·관리",tags:["물류 운영 컨설팅","자동화 타당성 검토","PM·공정관리","안전관리"]}
-];
-const PP_WORK_GROUP={};PP_WORKS.forEach(g=>g.tags.forEach(t=>PP_WORK_GROUP[t]=g.k));
+/* ---------- 분류(카테고리) ----------
+   대분류 5개는 고정. 세부 직무·태그·동의어는 settings/taxonomy 문서에서 관리자가 관리하고,
+   문서가 없거나 읽지 못하면 아래 기본값을 씁니다. */
+const PP_GROUPS=[{k:"mech",label:"기계·설치(시공)"},{k:"ctrl",label:"전기·제어"},{k:"design",label:"설계"},{k:"sw",label:"S/W·IT"},{k:"consult",label:"컨설팅·관리"}];
+const PP_GROUP_MAX=10;
+const PP_TAG_FIELDS=[{k:"plc",label:"PLC 제조사"},{k:"equip",label:"설비"},{k:"cad",label:"설계 도구"},{k:"swTech",label:"개발 언어·DB"}];
+const PP_TAX_DEFAULT={
+  works:[
+    ...["랙 설치·이전","자동창고(AS/RS) 설치","컨베이어 설치·이설","소터 설치","셔틀·리프트·AGV 설치","기구조립·제관·용접","중량물 반입·양중","기계 정비·보수","설치 반장","설치 보조"].map(t=>({t,g:"mech"})),
+    ...["전기 배선·판넬","PLC 프로그래밍","PLC 시운전·장애대응","HMI/SCADA","서보·인버터","센서·I/O 점검"].map(t=>({t,g:"ctrl"})),
+    ...["기계 설계(설비·구조)","물류 레이아웃 설계","전기·제어 설계","랙·구조 계산","3D 모델링·시뮬레이션","도면 작성(CAD)"].map(t=>({t,g:"design"})),
+    ...["WCS 개발","WMS 개발","설비 연동(PLC 통신)","레거시(Delphi) 유지보수","네트워크·IT 인프라"].map(t=>({t,g:"sw"})),
+    ...["물류 운영 컨설팅","자동화 타당성 검토","PM·공정관리","안전관리"].map(t=>({t,g:"consult"}))
+  ],
+  plc:["Mitsubishi","LS","Siemens","Omron","Rockwell(AB)","Beckhoff","기타"].map(t=>({t})),
+  equip:["컨베이어","소터","AS/RS(스태커크레인)","셔틀","리프트·수직반송","AGV/AMR","랙(파렛트·하이랙)","DPS/DAS","로봇·피킹"].map(t=>({t})),
+  cad:["AutoCAD","SolidWorks","Inventor","CATIA","EPLAN","FlexSim 등 시뮬레이션"].map(t=>({t})),
+  swTech:["C#/.NET","Delphi","Java","Python","MS-SQL","Oracle","웹(React 등)"].map(t=>({t})),
+  /* 검색 동의어: 한쪽을 입력하면 다른 표기도 같이 찾습니다 */
+  synonyms:[
+    ["컨베이어","컨베어","콘베어","콘베이어","conveyor","반송설비","이송라인"],
+    ["파렛트랙","팔레트랙","파레트랙","물류랙","하이랙","랙"],
+    ["중량물","도비","양중","반입","공장이전"],
+    ["기구조립","기계조립","셋업","제관","조립"],
+    ["자동창고","as/rs","asrs","스태커","stacker"],
+    ["미쓰비시","미쯔비시","mitsubishi","melsec"],["지멘스","siemens","s7"],["엘에스","ls산전","ls electric","xgt"],["옴론","omron"],
+    ["캐드","cad","오토캐드","autocad","도면"],["솔리드웍스","solidworks","3d설계","인벤터","inventor"],["전장설계","전기설계","제어설계","eplan"],["레이아웃","배치도","layout"],
+    ["델파이","delphi"],["씨샵","c#",".net","닷넷"]
+  ],
+  /* 병합·이름 변경 이력: 옛 이름 → 지금 이름 (12/6 첫 버전의 세부 직무 정리 포함) */
+  alias:{"랙 설치":"랙 설치·이전","랙 철거·이전":"랙 설치·이전","컨베이어 설치":"컨베이어 설치·이설","컨베이어 철거·이설":"컨베이어 설치·이설",
+    "셔틀·리프트 설치":"셔틀·리프트·AGV 설치","AGV/AMR 설치":"셔틀·리프트·AGV 설치","기구조립·셋업":"기구조립·제관·용접","제관·용접·조립":"기구조립·제관·용접","중량물 반입·이설":"중량물 반입·양중"}
+};
+let PP_TAX=PP_TAX_DEFAULT,PP_WORKS=[],PP_WORK_GROUP={},PP_PLC=[],PP_EQUIP=[],PP_CAD=[],PP_SWTECH=[],PP_SYNONYMS=[],PP_ALIAS={};
+let ppTaxSrc;
+function ppTaxFrom(doc){
+  const d=doc&&typeof doc==="object"&&Array.isArray(doc.works)?doc:{};
+  const T={};["works","plc","equip","cad","swTech"].forEach(k=>T[k]=Array.isArray(d[k])?d[k].filter(x=>x&&x.t):PP_TAX_DEFAULT[k]);
+  T.synonyms=Array.isArray(d.synonyms)?d.synonyms.filter(g=>Array.isArray(g)&&g.length>1):PP_TAX_DEFAULT.synonyms;
+  T.alias=d.alias&&typeof d.alias==="object"?d.alias:PP_TAX_DEFAULT.alias;
+  return T;
+}
+function ppSync(){
+  const src=(typeof S!=="undefined"&&S.taxonomy)||null;
+  if(ppTaxSrc===src&&PP_WORKS.length)return;
+  ppTaxSrc=src;PP_TAX=ppTaxFrom(src);
+  PP_WORK_GROUP={};PP_TAX.works.forEach(w=>PP_WORK_GROUP[w.t]=w.g);
+  PP_WORKS=PP_GROUPS.map(g=>({k:g.k,label:g.label,tags:PP_TAX.works.filter(w=>w.g===g.k&&!w.h).map(w=>w.t)}));
+  const vis=k=>PP_TAX[k].filter(x=>!x.h).map(x=>x.t);
+  PP_PLC=vis("plc");PP_EQUIP=vis("equip");PP_CAD=vis("cad");PP_SWTECH=vis("swTech");
+  PP_SYNONYMS=PP_TAX.synonyms;PP_ALIAS=PP_TAX.alias;
+}
+/* 옛 이름을 지금 이름으로 바꾸고 중복 제거 */
+function ppWorkSel(list,g){return ppCanon(list).filter(t=>PP_WORK_GROUP[t]===g)}
+function ppCanon(list){ppSync();const out=[];arr(list).forEach(t=>{let x=t,n=0;while(PP_ALIAS[x]&&n++<6)x=PP_ALIAS[x];if(x&&!out.includes(x))out.push(x)});return out}
+ppSync();
 /* 기존 분야(TYPES) → 공종 그룹 (직무 태그를 아직 안 넣은 파트너용) */
 const PP_TYPE_GROUP={"시공팀(설치)":"mech","시공인력(개인)":"mech","기계·설계 엔지니어":"design","전기팀":"ctrl","PLC·제어 엔지니어":"ctrl",
   "SW·시스템 엔지니어":"sw","WMS·WCS 개발자":"sw","웹·앱 개발자":"sw","네트워크·IT 전문가":"sw","컨설턴트":"consult","PM(프로젝트 관리)":"consult","안전관리자":"consult"};
-const PP_PLC=["Mitsubishi","LS","Siemens","Omron","Rockwell(AB)","Beckhoff","기타"];
-const PP_EQUIP=["컨베이어","소터","AS/RS(스태커크레인)","셔틀","리프트·수직반송","AGV/AMR","랙(파렛트·하이랙)","DPS/DAS","로봇·피킹"];
 const PP_STAGES=["설계","제작","설치","배선","프로그래밍","시운전","장애대응","유지보수"];
-const PP_CAD=["AutoCAD","SolidWorks","Inventor","CATIA","EPLAN","FlexSim 등 시뮬레이션"];
-const PP_SWTECH=["C#/.NET","Delphi","Java","Python","MS-SQL","Oracle","웹(React 등)"];
 const PP_CONSULT=["1회 자문","산출물 과업","기간제 PM"];
 const PP_SHIFTS=["주간","야간","휴일"];
 const PP_URGENT=["당일","익일","불가"];
 const PP_ENT=[["개인","개인"],["팀","팀(반장·팀장)"],["법인","업체(법인·사업자)"]];
 const PP_ENT_LABEL=Object.fromEntries(PP_ENT);
 
-/* 검색 동의어: 한쪽을 입력하면 다른 표기도 같이 찾습니다 */
-const PP_SYNONYMS=[
-  ["컨베이어","컨베어","콘베어","콘베이어","conveyor","반송설비","이송라인"],
-  ["파렛트랙","팔레트랙","파레트랙","물류랙","하이랙","랙"],
-  ["중량물","도비","양중","반입","공장이전","이설"],
-  ["기구조립","기계조립","셋업","제관","조립"],
-  ["자동창고","as/rs","asrs","스태커","stacker"],
-  ["미쓰비시","미쯔비시","mitsubishi","melsec"],["지멘스","siemens","s7"],["엘에스","ls산전","ls electric","xgt"],["옴론","omron"],
-  ["캐드","cad","오토캐드","autocad","도면"],["솔리드웍스","solidworks","3d설계","인벤터","inventor"],["전장설계","전기설계","제어설계","eplan"],["레이아웃","배치도","layout"],
-  ["델파이","delphi"],["씨샵","c#",".net","닷넷"]
-];
 function ppNorm(s){return String(s||"").normalize("NFKC").toLowerCase().replace(/\s+/g,"")}
-function ppExpand(q){const n=ppNorm(q);if(!n)return [];const out=new Set([n]);PP_SYNONYMS.forEach(g=>{if(g.some(w=>n.includes(ppNorm(w))||ppNorm(w).includes(n)&&n.length>=2))g.forEach(w=>out.add(ppNorm(w)))});return [...out]}
+function ppExpand(q){ppSync();const n=ppNorm(q);if(!n)return [];const out=new Set([n]);PP_SYNONYMS.forEach(g=>{if(g.some(w=>n.includes(ppNorm(w))||ppNorm(w).includes(n)&&n.length>=2))g.forEach(w=>out.add(ppNorm(w)))});return [...out]}
 /* 띄어쓰기를 지운 비교는 3글자 이상일 때만: "없이 설치"가 "이설"로 잘못 걸리는 것 방지 */
 function ppTextHit(text,q){const keep=String(text||"").normalize("NFKC").toLowerCase().replace(/\s+/g," ");const flat=ppNorm(text);return ppExpand(q).some(w=>keep.includes(w)||(w.length>=3&&flat.includes(w)))}
 
@@ -62,7 +94,7 @@ function ppAreas(p){
   return [...s];
 }
 function ppGroupsOf(p){
-  const s=new Set(arr(p.works).map(t=>PP_WORK_GROUP[t]).filter(Boolean));
+  ppSync();const s=new Set(ppCanon(p.works).map(t=>PP_WORK_GROUP[t]).filter(Boolean));
   if(!s.size)arr(p.types).forEach(t=>{if(PP_TYPE_GROUP[t])s.add(PP_TYPE_GROUP[t])});
   return [...s];
 }
@@ -70,7 +102,7 @@ function ppSearchText(p){return [p.name,p.company,p.skills,p.intro,p.phone,p.ref
 function ppLoc(p){return [p.sido,p.sigungu].filter(Boolean).join(" ")||p.baseRegion||""}
 
 /* ---------- 공통 UI ---------- */
-function ppChecks(name,list,sel){sel=arr(sel);return `<div class="checks">${list.map(v=>{const [val,lab]=Array.isArray(v)?v:[v,v];return `<label><input type="checkbox" name="${name}" value="${esc(val)}" ${sel.includes(val)?"checked":""}>${esc(lab)}</label>`}).join("")}</div>`}
+function ppChecks(name,list,sel){sel=arr(sel);const vals=list.map(v=>Array.isArray(v)?v[0]:v);list=list.concat(sel.filter(x=>!vals.includes(x)));return `<div class="checks">${list.map(v=>{const [val,lab]=Array.isArray(v)?v:[v,v];return `<label><input type="checkbox" name="${name}" value="${esc(val)}" ${sel.includes(val)?"checked":""}>${esc(lab)}</label>`}).join("")}</div>`}
 function ppOpts(list,cur,ph){return (ph!=null?`<option value="">${esc(ph)}</option>`:"")+list.map(v=>{const [val,lab]=Array.isArray(v)?v:[v,v];return `<option value="${esc(val)}" ${cur===val?"selected":""}>${esc(lab)}</option>`}).join("")}
 function ppTags(list,max){list=arr(list);const shown=max?list.slice(0,max):list;return shown.map(t=>`<span class="tag">${esc(t)}</span>`).join("")+(max&&list.length>max?`<span class="small muted"> 외 ${list.length-max}</span>`:"")}
 
@@ -81,15 +113,15 @@ function ppBaseFields(p){
      <label class="f"><span>거점 시·군·구</span><input type="text" name="sigungu" value="${esc(p.sigungu||"")}" placeholder="예: 김해시 진례면"></label>`;
 }
 function ppEntitySelect(p){return `<label class="f"><span>참여 형태</span><select name="entity">${ppOpts(PP_ENT,p.entity||"개인")}</select></label>`}
-function ppProfileFields(p){
+function ppProfileFields(p){ppSync();
   return `<fieldset><legend>3-1. 직무·설비·출동 조건 <span class="small muted">(아세테크가 현장 조건으로 찾을 때 쓰입니다)</span></legend><div class="stack" style="gap:12px">
    <p class="small muted" style="margin:0">해당하는 것만 고르세요. 팀·업체는 팀 전체가 할 수 있는 일을 고릅니다.</p>
-   ${PP_WORKS.map(g=>`<div class="fgroup"><span>직무 · ${esc(g.label)}</span>${ppChecks("works",g.tags,p.works)}</div>`).join("")}
-   <div class="fgroup"><span>다룰 수 있는 PLC 제조사</span>${ppChecks("plc",PP_PLC,p.plc)}</div>
-   <div class="fgroup"><span>설비 경험</span>${ppChecks("equip",PP_EQUIP,p.equip)}</div>
+   ${PP_WORKS.map(g=>`<div class="fgroup"><span>직무 · ${esc(g.label)}</span>${ppChecks("works",g.tags,ppWorkSel(p.works,g.k))}</div>`).join("")}
+   <div class="fgroup"><span>다룰 수 있는 PLC 제조사</span>${ppChecks("plc",PP_PLC,ppCanon(p.plc))}</div>
+   <div class="fgroup"><span>설비 경험</span>${ppChecks("equip",PP_EQUIP,ppCanon(p.equip))}</div>
    <div class="fgroup"><span>수행 가능 단계</span>${ppChecks("stages",PP_STAGES,p.stages)}</div>
-   <div class="fgroup"><span>설계 도구 (설계 인력)</span>${ppChecks("cad",PP_CAD,p.cad)}</div>
-   <div class="fgroup"><span>S/W 개발 언어·DB (개발자)</span>${ppChecks("swTech",PP_SWTECH,p.swTech)}</div>
+   <div class="fgroup"><span>설계 도구 (설계 인력)</span>${ppChecks("cad",PP_CAD,ppCanon(p.cad))}</div>
+   <div class="fgroup"><span>S/W 개발 언어·DB (개발자)</span>${ppChecks("swTech",PP_SWTECH,ppCanon(p.swTech))}</div>
    <div class="fgroup"><span>컨설팅·관리 업무 수행 형태</span>${ppChecks("consultKinds",PP_CONSULT,p.consultKinds)}</div>
    <div class="fgroup"><span>근무 가능 시간대</span>${ppChecks("shifts",PP_SHIFTS,p.shifts)}</div>
    <div class="fs">
@@ -113,12 +145,12 @@ function ppOptionalFilled(form){const d=ppProfileData(form);return !!(d.sigungu|
 /* ---------- 풀 목록·상세 ---------- */
 function ppBadges(p){
   const bits=[ppLoc(p),arr(p.shifts).includes("야간")?"야간":"",p.urgent==="당일"||p.urgent==="익일"?"긴급 "+p.urgent:""].filter(Boolean);
-  const w=arr(p.works);
+  const w=ppCanon(p.works);
   return (bits.length?`<div class="small muted">${esc(bits.join(" · "))}</div>`:"")+(w.length?`<div class="pp-mini">${ppTags(w,3)}</div>`:"");
 }
 function ppDetail(p){
   const row=(k,v)=>v?`<dt>${esc(k)}</dt><dd>${v}</dd>`:"";
-  const body=row("참여 형태",esc(PP_ENT_LABEL[p.entity]||p.entity||""))+row("거점",esc(ppLoc(p)))+row("직무",ppTags(p.works))+row("PLC",ppTags(p.plc))+row("설비",ppTags(p.equip))+
+  const body=row("참여 형태",esc(PP_ENT_LABEL[p.entity]||p.entity||""))+row("거점",esc(ppLoc(p)))+row("직무",ppTags(ppCanon(p.works)))+row("PLC",ppTags(ppCanon(p.plc)))+row("설비",ppTags(p.equip))+
     row("수행 단계",ppTags(p.stages))+row("설계 도구",ppTags(p.cad))+row("개발 언어",ppTags(p.swTech))+row("컨설팅 형태",ppTags(p.consultKinds))+
     row("근무 시간대",esc(arr(p.shifts).join(", ")))+row("긴급 출동",esc(p.urgent?(p.urgent==="불가"?"어려움":p.urgent+" 가능"):""))+row("출장·숙박",p.travel?"가능":"")+row("출동 권역",esc(ppAreas(p).join(", ")));
   return `<div class="panel"><h2>직무·출동 조건</h2>${body?`<dl class="kv">${body}</dl>`:`<p class="small muted">아직 입력하지 않았습니다. 파트너에게 '내 정보'에서 직무·설비·출동 조건을 채워 달라고 요청하세요.</p>`}</div>`;
@@ -129,16 +161,16 @@ const PP_FILTER_KEYS=["ent","area","work","plc","equip","shift","urgent"];
 function ppMatch(p,f){
   if(f.ent&&(p.entity||"개인")!==f.ent)return false;
   if(f.area&&!ppAreas(p).includes(f.area))return false;
-  if(f.work&&!arr(p.works).includes(f.work))return false;
-  if(f.plc&&!arr(p.plc).includes(f.plc))return false;
-  if(f.equip&&!arr(p.equip).includes(f.equip))return false;
+  if(f.work&&!ppCanon(p.works).includes(ppCanon([f.work])[0]))return false;
+  if(f.plc&&!ppCanon(p.plc).includes(ppCanon([f.plc])[0]))return false;
+  if(f.equip&&!ppCanon(p.equip).includes(ppCanon([f.equip])[0]))return false;
   if(f.shift&&!arr(p.shifts).includes(f.shift))return false;
   if(f.urgent==="당일"&&p.urgent!=="당일")return false;
   if(f.urgent==="익일"&&!["당일","익일"].includes(p.urgent))return false;
   return true;
 }
 function ppQueryHit(p,q){return !q||ppTextHit(ppSearchText(p),q)}
-function ppFilterBar(f){
+function ppFilterBar(f){ppSync();
   const sel=(k,opts,ph)=>`<select data-f="${k}" aria-label="${esc(ph)}">${ppOpts(opts,f[k]||"",ph)}</select>`;
   const groups=Object.entries(S.pgroups||{}).sort((a,b)=>String(a[1].name).localeCompare(String(b[1].name),"ko"));
   const active=PP_FILTER_KEYS.some(k=>f[k])||f.q||f.region||f.type||f.group;
@@ -169,7 +201,8 @@ function ppBindFilterBar(m,rerender){
 }
 
 /* ---------- 데이터 구독 ---------- */
-function ppWatch(){watchColl("cands","cands");watchColl("pgroups","pgroups")}
+function ppWatch(){watchColl("cands","cands");watchColl("pgroups","pgroups");ppWatchTax()}
+function ppWatchTax(){if(S.loaded&&S.loaded.taxonomy!==undefined)return;watchDoc("settings/taxonomy","taxonomy")}
 
 /* ---------- 후보함(서치) ---------- */
 const PP_CHANNELS=[
@@ -200,17 +233,17 @@ function ppSearchLinks(place,term){
 
 /* 부울경 시범 후보: 공개 자료(공식 사이트·검토 자료)에 나온 업체만. 협력 의사·출동 범위·단가는 미확인 */
 const PP_SEED=[
-  {id:"seed_seyanglts",name:"세양LTS",kind:"법인",sido:"경남",sigungu:"김해시 진례면",works:["랙 설치","랙 철거·이전"],equip:["랙(파렛트·하이랙)"],channel:"공식 사이트",url:"https://www.seyanglts.com/",facts:"파렛트랙 설치·이전, 울산 하이랙 시공 사례 공개",toCheck:"제작·납품 없이 설치만 수락하는지, 반장 포함 투입 인원·가능 날짜"},
-  {id:"seed_moarack",name:"모아랙",kind:"법인",sido:"경남",sigungu:"창원시",works:["랙 설치"],equip:["랙(파렛트·하이랙)"],channel:"공식 사이트",url:"",facts:"창원·양산 파렛트랙 설치 사례 공개",toCheck:"설치만 수락 여부, 반장 포함 투입 인원·가능 날짜"},
-  {id:"seed_dhconveyor",name:"대화콘베어",kind:"법인",sido:"부산",sigungu:"기장군",works:["컨베이어 설치","기계 정비·보수"],equip:["컨베이어"],channel:"공식 사이트",url:"https://www.dhconveyor.com/",facts:"벨트·롤러, 상하차 컨베이어 제작·설치 사례",toCheck:"타사 설비 설치·고장 교체만 수락 여부, 반장 포함 인원·야간 가능"},
-  {id:"seed_sangjon",name:"상존중량",kind:"법인",sido:"부산",sigungu:"강서구",works:["중량물 반입·이설"],equip:[],channel:"공식 사이트",url:"https://sangjon.co.kr/",facts:"공장이전, 중량물 운반, 기계설비 해체·설치 안내",toCheck:"물류설비 반입·양중 단독 수락 여부, 장비·인원, 가능 날짜"},
+  {id:"seed_seyanglts",name:"세양LTS",kind:"법인",sido:"경남",sigungu:"김해시 진례면",works:["랙 설치·이전"],equip:["랙(파렛트·하이랙)"],channel:"공식 사이트",url:"https://www.seyanglts.com/",facts:"파렛트랙 설치·이전, 울산 하이랙 시공 사례 공개",toCheck:"제작·납품 없이 설치만 수락하는지, 반장 포함 투입 인원·가능 날짜"},
+  {id:"seed_moarack",name:"모아랙",kind:"법인",sido:"경남",sigungu:"창원시",works:["랙 설치·이전"],equip:["랙(파렛트·하이랙)"],channel:"공식 사이트",url:"",facts:"창원·양산 파렛트랙 설치 사례 공개",toCheck:"설치만 수락 여부, 반장 포함 투입 인원·가능 날짜"},
+  {id:"seed_dhconveyor",name:"대화콘베어",kind:"법인",sido:"부산",sigungu:"기장군",works:["컨베이어 설치·이설","기계 정비·보수"],equip:["컨베이어"],channel:"공식 사이트",url:"https://www.dhconveyor.com/",facts:"벨트·롤러, 상하차 컨베이어 제작·설치 사례",toCheck:"타사 설비 설치·고장 교체만 수락 여부, 반장 포함 인원·야간 가능"},
+  {id:"seed_sangjon",name:"상존중량",kind:"법인",sido:"부산",sigungu:"강서구",works:["중량물 반입·양중"],equip:[],channel:"공식 사이트",url:"https://sangjon.co.kr/",facts:"공장이전, 중량물 운반, 기계설비 해체·설치 안내",toCheck:"물류설비 반입·양중 단독 수락 여부, 장비·인원, 가능 날짜"},
   {id:"seed_srtech",name:"에스알테크",kind:"법인",sido:"부산",sigungu:"사하구",works:["PLC 프로그래밍","PLC 시운전·장애대응","전기 배선·판넬"],plc:["Mitsubishi","LS"],equip:[],channel:"공식 사이트",url:"",facts:"Mitsubishi·LS 등 PLC, 전장 설계·현장 시운전",toCheck:"기종별 I/O·센서 원인 조사, 야간·긴급 출동 가능 여부"},
-  {id:"seed_shinwoo",name:"신우멀티텍",kind:"법인",sido:"경남",sigungu:"김해시",works:["컨베이어 설치","기계 정비·보수"],equip:["컨베이어"],channel:"공식 사이트",url:"",facts:"벨트·모듈러·롤러 컨베이어",toCheck:"구동부·벨트·롤러 조달 소요, 기계 예비 대응 가능 여부"},
+  {id:"seed_shinwoo",name:"신우멀티텍",kind:"법인",sido:"경남",sigungu:"김해시",works:["컨베이어 설치·이설","기계 정비·보수"],equip:["컨베이어"],channel:"공식 사이트",url:"",facts:"벨트·모듈러·롤러 컨베이어",toCheck:"구동부·벨트·롤러 조달 소요, 기계 예비 대응 가능 여부"},
   {id:"seed_tesla",name:"테슬라이엔지",kind:"법인",sido:"울산",sigungu:"남구",works:["PLC 프로그래밍","HMI/SCADA","전기 배선·판넬"],equip:[],channel:"공식 사이트",url:"",facts:"PLC·HMI/SCADA, 판넬 설치·시운전·유지보수",toCheck:"타사 물류설비 현장 조건, 울산권 출동 시간"},
-  {id:"seed_jeng",name:"제이이엔지",kind:"법인",sido:"경남",sigungu:"김해시·양산시",works:["자동창고(AS/RS) 설치","컨베이어 설치","WCS 개발"],equip:["AS/RS(스태커크레인)","컨베이어"],channel:"공식 사이트",url:"",facts:"AS/RS·컨베이어·WMS/WCS/ECS 설치·시험·유지",toCheck:"WCS 복합 이슈·대형 개조 백업 협력 의사"}
+  {id:"seed_jeng",name:"제이이엔지",kind:"법인",sido:"경남",sigungu:"김해시·양산시",works:["자동창고(AS/RS) 설치","컨베이어 설치·이설","WCS 개발"],equip:["AS/RS(스태커크레인)","컨베이어"],channel:"공식 사이트",url:"",facts:"AS/RS·컨베이어·WMS/WCS/ECS 설치·시험·유지",toCheck:"WCS 복합 이슈·대형 개조 백업 협력 의사"}
 ];
 
-function ppCandGroups(c){return [...new Set(arr(c.works).map(t=>PP_WORK_GROUP[t]).filter(Boolean))]}
+function ppCandGroups(c){ppSync();return [...new Set(ppCanon(c.works).map(t=>PP_WORK_GROUP[t]).filter(Boolean))]}
 function ppCandArea(c){return c.sido?PP_SIDO_AREA[c.sido]:""}
 function ppCandAreas(c){const s=new Set(arr(c.areas));const a=ppCandArea(c);if(a)s.add(a);return [...s]}
 function ppCandStale(c){return c.kind==="개인"&&c.status!=="가입 완료"&&daysAgo(c.lastAt||c.createdAt)>PP_RETAIN_DAYS}
@@ -227,7 +260,7 @@ function ppGapTable(){
    <p class="small muted" style="margin:6px 0 0">굵은 숫자 = 승인 파트너 수(직무 태그·출동 권역 기준, 미입력자는 기존 분야·지역으로 추정). 0인 칸이 서치 대상입니다. 칸을 누르면 아래 후보 목록이 그 조건으로 걸러집니다.</p>`;
 }
 
-ADMIN_R.cands=function(m){
+ADMIN_R.cands=function(m){ppSync();
   const C=S.cands||{};
   let ids=Object.keys(C);
   ids=ids.filter(id=>{const c=C[id];
@@ -278,7 +311,7 @@ ADMIN_R.cands=function(m){
     toast("부울경 시범 후보를 넣었습니다.")}catch(e){toast(errMsg(e));sd.disabled=false}};
 };
 
-function ppOpenCand(id){
+function ppOpenCand(id){ppSync();
   const c=id?(S.cands||{})[id]:null;
   if(id&&!c){toast("후보를 찾을 수 없습니다.");return}
   const v=c||{kind:"법인",status:"발굴",checkedAt:new Date().toISOString().slice(0,10)};
@@ -298,9 +331,9 @@ function ppOpenCand(id){
     <label class="f"><span>상태</span><select name="status">${ppOpts(PP_CSTATUS,v.status||"발굴")}</select></label>
     <label class="f"><span>담당자</span><input type="text" name="owner" maxlength="40" value="${esc(v.owner||"")}"></label>
    </div>
-   ${PP_WORKS.map(g=>`<div class="fgroup"><span>직무 · ${esc(g.label)}</span>${ppChecks("works",g.tags,v.works)}</div>`).join("")}
-   <div class="fgroup"><span>PLC 제조사</span>${ppChecks("plc",PP_PLC,v.plc)}</div>
-   <div class="fgroup"><span>설비</span>${ppChecks("equip",PP_EQUIP,v.equip)}</div>
+   ${PP_WORKS.map(g=>`<div class="fgroup"><span>직무 · ${esc(g.label)}</span>${ppChecks("works",g.tags,ppWorkSel(v.works,g.k))}</div>`).join("")}
+   <div class="fgroup"><span>PLC 제조사</span>${ppChecks("plc",PP_PLC,ppCanon(v.plc))}</div>
+   <div class="fgroup"><span>설비</span>${ppChecks("equip",PP_EQUIP,ppCanon(v.equip))}</div>
    <div class="fgroup"><span>출동 가능 권역 (확인된 것만)</span>${ppChecks("areas",PP_AREAS,v.areas)}</div>
    <div class="fs">
     <label class="f wide"><span>공개 자료로 확인한 사실</span><textarea name="facts" maxlength="1000">${esc(v.facts||"")}</textarea></label>
@@ -355,7 +388,7 @@ const PP_REQ_KINDS=[
 ];
 const PP_REQ_KIND_CONSULT={advice:"1회 자문",task:"산출물 과업",pm:"기간제 PM"};
 function ppReqKindLabel(k){return (PP_REQ_KINDS.find(x=>x.k===(k||""))||PP_REQ_KINDS[0]).label}
-function ppReqFields(r){
+function ppReqFields(r){ppSync();
   r=r||{};const b=r.brief||{};const k=r.kind||"";
   const sect=(kk,html)=>`<div class="fs pp-kind" data-kind="${kk}" ${k===kk?"":"hidden"}>${html}</div>`;
   return `<div class="fs"><label class="f wide"><span>요청 유형</span><select name="kind">${PP_REQ_KINDS.map(x=>`<option value="${x.k}" ${k===x.k?"selected":""}>${esc(x.label)} — ${esc(x.desc)}</option>`).join("")}</select></label></div>
@@ -373,8 +406,8 @@ function ppReqFields(r){
      <label class="f wide"><span>책임 범위</span><textarea name="b_duty" maxlength="1000" placeholder="예: 연동시험·컷오버 책임, 안정화 4주, 인수인계 문서">${esc(b.duty||"")}</textarea></label>`)}
    <details class="pp-req-more" ${arr(r.works).length||arr(r.plc).length||arr(r.shifts).length||r.urgent?"open":""}><summary class="small"><b>현장 조건</b> (직무·PLC·야간·긴급 — 후보 비교에 반영)</summary>
      <div class="stack" style="gap:8px;margin-top:8px">
-      <label class="f"><span>필요 직무</span><select name="works" multiple size="6">${PP_WORKS.map(g=>`<optgroup label="${esc(g.label)}">${g.tags.map(t=>`<option ${arr(r.works).includes(t)?"selected":""}>${esc(t)}</option>`).join("")}</optgroup>`).join("")}</select><small class="muted">Ctrl(⌘)을 누른 채 여러 개 선택</small></label>
-      <div class="fgroup"><span>PLC 제조사</span>${ppChecks("plc",PP_PLC,r.plc)}</div>
+      <label class="f"><span>필요 직무</span><select name="works" multiple size="6">${PP_WORKS.map(g=>`<optgroup label="${esc(g.label)}">${g.tags.concat(ppWorkSel(r.works,g.k).filter(t=>!g.tags.includes(t))).map(t=>`<option ${ppCanon(r.works).includes(t)?"selected":""}>${esc(t)}</option>`).join("")}</optgroup>`).join("")}</select><small class="muted">Ctrl(⌘)을 누른 채 여러 개 선택</small></label>
+      <div class="fgroup"><span>PLC 제조사</span>${ppChecks("plc",PP_PLC,ppCanon(r.plc))}</div>
       <div class="fgroup"><span>필요 시간대</span>${ppChecks("shifts",["야간","휴일"],r.shifts)}</div>
       <div class="checks"><label><input type="checkbox" name="urgent" value="1" ${r.urgent?"checked":""}> 긴급(당일·익일 출동 필요)</label></div>
      </div></details>`;
@@ -408,10 +441,87 @@ function ppBriefText(r){
 /* 후보 비교에 붙는 추가 확인 사항 (불일치가 아닌 '확인 필요'로만 표시) */
 function ppReview(p,r){
   const out=[];
-  const w=arr(r.works);if(w.length){if(!arr(p.works).length)out.push("직무 태그 미입력");else if(!w.some(t=>arr(p.works).includes(t)))out.push("필요 직무 확인 필요")}
-  const pl=arr(r.plc);if(pl.length&&!pl.some(t=>arr(p.plc).includes(t)))out.push("PLC 제조사 확인 필요");
+  const w=ppCanon(r.works),pw=ppCanon(p.works);if(w.length){if(!pw.length)out.push("직무 태그 미입력");else if(!w.some(t=>pw.includes(t)))out.push("필요 직무 확인 필요")}
+  const pl=ppCanon(r.plc),pp=ppCanon(p.plc);if(pl.length&&!pl.some(t=>pp.includes(t)))out.push("PLC 제조사 확인 필요");
   arr(r.shifts).forEach(s=>{if(!arr(p.shifts).includes(s))out.push(s+" 가능 여부 확인")});
   if(r.urgent&&!["당일","익일"].includes(p.urgent))out.push("긴급 출동 확인 필요");
   const ck=PP_REQ_KIND_CONSULT[r.kind];if(ck&&!arr(p.consultKinds).includes(ck))out.push(ck+" 수행 여부 확인");
   return out;
 }
+
+/* ---------- 카테고리 관리 (관리자) ---------- */
+const PP_DATA_FIELDS={works:{partners:"works",cands:"works",group:"work"},plc:{partners:"plc",cands:"plc",group:"plc"},equip:{partners:"equip",cands:"equip",group:"equip"},cad:{partners:"cad"},swTech:{partners:"swTech"}};
+function ppTaxDoc(){ppSync();return JSON.parse(JSON.stringify({works:PP_TAX.works,plc:PP_TAX.plc,equip:PP_TAX.equip,cad:PP_TAX.cad,swTech:PP_TAX.swTech,synonyms:PP_TAX.synonyms,alias:PP_TAX.alias}))}
+async function ppSaveTax(T){T.updatedAt=Date.now();T.by=uid;await db.doc("settings/taxonomy").set(T);S.taxonomy=T;ppSync()}
+function ppTagCount(field,tag){
+  const df=PP_DATA_FIELDS[field];const ap=new Set(approvedIds());let all=0,appr=0,cand=0;
+  for(const [id,p] of Object.entries(S.partners))if(ppCanon(p[df.partners]).includes(tag)){all++;if(ap.has(id))appr++}
+  if(df.cands)for(const c of Object.values(S.cands||{}))if(ppCanon(c[df.cands]).includes(tag))cand++;
+  return {all,appr,cand};
+}
+/* from 을 to 로 바꿔 파트너·후보·저장 그룹 데이터를 옮깁니다. 제안이 걸린 투입 요청은 고칠 수 없으므로 별칭으로 연결합니다 */
+async function ppRetag(field,from,to){
+  /* 분류 문서를 먼저 저장한 뒤 호출: 옛 이름(별칭 포함)을 지금 이름으로 정규화해 저장 */
+  const df=PP_DATA_FIELDS[field];let n=0,fail=0;
+  const same=(a,b)=>JSON.stringify(a)===JSON.stringify(b);
+  for(const [id,p] of Object.entries(S.partners)){const raw=arr(p[df.partners]),c=ppCanon(raw);if(same(raw,c))continue;try{await db.doc("partners/"+id).update({[df.partners]:c});n++}catch(e){fail++}}
+  if(df.cands)for(const [id,x] of Object.entries(S.cands||{})){const raw=arr(x[df.cands]),c=ppCanon(raw);if(same(raw,c))continue;try{await db.doc("cands/"+id).update({[df.cands]:c});n++}catch(e){fail++}}
+  if(df.group)for(const [id,g] of Object.entries(S.pgroups||{})){const v=g.f&&g.f[df.group];if(!v)continue;const c=ppCanon([v])[0];if(c===v)continue;try{await db.doc("pgroups/"+id).update({f:Object.assign({},g.f,{[df.group]:c})});n++}catch(e){fail++}}
+  return {n,fail};
+}
+ADMIN_R.taxo=function(m){
+  ppSync();
+  const T=PP_TAX;
+  const cnt=(f,t)=>ppTagCount(f,t);
+  const cntCell=c=>`<td class="num">${c.appr}<span class="small muted"> / ${c.all}</span></td><td class="num">${c.cand}</td>`;
+  const zero=c=>!c.all&&!c.cand;
+  const actions=(f,x,c)=>`<td class="pp-tx-act"><button type="button" class="btn ghost sm" data-tx="hide" data-f="${f}" data-t="${esc(x.t)}">${x.h?"다시 표시":"숨김"}</button><button type="button" class="btn ghost sm" data-tx="merge" data-f="${f}" data-t="${esc(x.t)}">병합·이름 변경</button>${zero(c)?`<button type="button" class="btn ghost sm" data-tx="del" data-f="${f}" data-t="${esc(x.t)}">삭제</button>`:""}</td>`;
+  const row=(f,x)=>{const c=cnt(f,x.t);return `<tr class="${x.h?"pp-tx-hidden":""}"><td><b>${esc(x.t)}</b>${x.h?' <span class="tag">숨김</span>':""}${zero(c)?' <span class="tag pp-zero">0건</span>':""}</td>${cntCell(c)}${actions(f,x,c)}</tr>`};
+  const thead=`<thead><tr><th>항목</th><th class="num">파트너<br><span class="small muted">승인 / 전체</span></th><th class="num">후보</th><th></th></tr></thead>`;
+  const groupPanel=g=>{const items=T.works.filter(w=>w.g===g.k);const vis=items.filter(w=>!w.h).length;
+    return `<div class="panel"><h2>${esc(g.label)} <span class="small ${vis>PP_GROUP_MAX?"":"muted"}" ${vis>PP_GROUP_MAX?'style="color:var(--bad)"':""}>표시 ${vis} / 최대 ${PP_GROUP_MAX}</span></h2>
+      <div class="tablewrap"><table>${thead}<tbody>${items.map(w=>row("works",w)).join("")}</tbody></table></div>
+      <form class="row pp-tx-add" data-f="works" data-g="${g.k}" style="margin-top:8px"><input type="text" name="t" maxlength="40" placeholder="새 세부 직무" style="max-width:240px"><button class="btn sm" type="submit" ${vis>=PP_GROUP_MAX?"disabled":""}>추가</button>${vis>=PP_GROUP_MAX?'<span class="small muted">10개가 찼습니다. 비슷한 항목을 병합하거나 숨긴 뒤 추가하세요.</span>':""}</form></div>`};
+  const tagPanel=tf=>{const items=T[tf.k];
+    return `<div class="panel"><h2>${esc(tf.label)} <span class="small muted">표시 ${items.filter(x=>!x.h).length}</span></h2>
+      <div class="tablewrap"><table>${thead}<tbody>${items.map(x=>row(tf.k,x)).join("")}</tbody></table></div>
+      <form class="row pp-tx-add" data-f="${tf.k}" style="margin-top:8px"><input type="text" name="t" maxlength="40" placeholder="새 ${esc(tf.label)}" style="max-width:240px"><button class="btn sm" type="submit">추가</button></form></div>`};
+  const aliasN=Object.keys(T.alias||{}).length;
+  m.innerHTML=head("카테고리 관리","대분류 5개는 고정입니다. 세부 직무는 대분류마다 10개까지 두고, PLC·설비·설계 도구·개발 언어는 태그로 관리합니다. 파트너는 여기 있는 목록에서만 고릅니다.")+loadNote(["partners","approvals","cands"])+`
+  <div class="stack">
+   <div class="note info small">운영 원칙: 새 항목을 만들기 전에 비슷한 항목이 있는지 먼저 보세요. 표기만 다른 것은 <b>동의어</b>로, 같은 일인데 이름이 둘이면 <b>병합</b>, 더 쓰지 않을 것은 <b>숨김</b>(이미 고른 파트너 기록은 남음)으로 정리합니다. 0건인 항목만 삭제할 수 있습니다. 병합하면 파트너·후보함·저장 그룹의 기존 값이 새 항목으로 옮겨지고, 제안이 연결돼 고칠 수 없는 투입 요청은 옛 이름을 새 이름으로 자동 인식합니다.</div>
+   <h2 class="pp-tx-h">세부 직무</h2>
+   <div class="pp-tx-grid">${PP_GROUPS.map(groupPanel).join("")}</div>
+   <h2 class="pp-tx-h">태그</h2>
+   <div class="pp-tx-grid">${PP_TAG_FIELDS.map(tagPanel).join("")}</div>
+   <div class="panel"><h2>동의어 사전 <span class="small muted">(한 줄에 한 묶음, 쉼표로 구분)</span></h2>
+    <p class="small muted" style="margin:0 0 8px">검색할 때 한 줄 안의 표기를 모두 같은 말로 봅니다. 예: 컨베이어, 컨베어, 콘베어</p>
+    <textarea id="ppSyn" style="min-height:220px">${esc(T.synonyms.map(g=>g.join(", ")).join("\n"))}</textarea>
+    <div class="row" style="margin-top:8px"><button class="btn sm" type="button" id="ppSynSave">동의어 저장</button><span class="small muted">병합 이력 ${aliasN}건 (옛 이름 → 지금 이름)</span></div></div>
+  </div>`;
+  const re=()=>ADMIN_R.taxo(m);
+  const find=(f,t)=>T[f].find(x=>x.t===t);
+  m.querySelectorAll(".pp-tx-add").forEach(form=>form.onsubmit=async e=>{e.preventDefault();const f=form.dataset.f;const t=form.t.value.trim().replace(/\s+/g," ");
+    if(!t)return;const N=ppTaxDoc();
+    const dup=N[f].find(x=>ppNorm(x.t)===ppNorm(t));if(dup){toast(`'${dup.t}' 항목이 이미 있습니다${dup.h?" (숨김 상태)":""}.`);return}
+    if(N.alias[t]){toast(`'${t}'는 '${N.alias[t]}'로 병합된 이름입니다.`);return}
+    if(f==="works"){if(N.works.filter(w=>w.g===form.dataset.g&&!w.h).length>=PP_GROUP_MAX){toast("이 대분류는 10개가 찼습니다.");return}N.works.push({t,g:form.dataset.g})}else N[f].push({t});
+    try{await ppSaveTax(N);toast(`'${t}'을 추가했습니다.`);re()}catch(x){toast(errMsg(x))}});
+  m.querySelectorAll("[data-tx]").forEach(b=>b.onclick=async()=>{const f=b.dataset.f,t=b.dataset.t,act=b.dataset.tx;const N=ppTaxDoc();const it=N[f].find(x=>x.t===t);if(!it)return;
+    if(act==="hide"){if(it.h&&f==="works"&&N.works.filter(w=>w.g===it.g&&!w.h).length>=PP_GROUP_MAX){toast("이 대분류는 10개가 찼습니다. 다른 항목을 숨긴 뒤 다시 표시하세요.");return}
+      if(it.h)delete it.h;else it.h=true;try{await ppSaveTax(N);re()}catch(x){toast(errMsg(x))}return}
+    if(act==="del"){const c=cnt(f,t);if(!zero(c)){toast("사용 중인 항목은 삭제할 수 없습니다. 숨기거나 병합하세요.");return}
+      b.outerHTML=`<button type="button" class="btn bad sm" id="ppDelYes">'${esc(t)}' 삭제</button>`;$("#ppDelYes").onclick=async()=>{N[f]=N[f].filter(x=>x.t!==t);try{await ppSaveTax(N);toast("삭제했습니다.");re()}catch(x){toast(errMsg(x))}};return}
+    if(act==="merge"){const cell=b.parentElement;const others=N[f].filter(x=>x.t!==t&&(f!=="works"||x.g===it.g));
+      cell.innerHTML=`<div class="row pp-merge"><select id="ppMgTo" aria-label="병합 대상"><option value="">다른 항목으로 병합…</option>${others.map(x=>`<option>${esc(x.t)}</option>`).join("")}</select><span class="small muted">또는</span><input type="text" id="ppMgNew" maxlength="40" placeholder="새 이름으로 변경" style="max-width:170px"><button type="button" class="btn sm" id="ppMgGo">적용</button><button type="button" class="btn ghost sm" id="ppMgNo">취소</button></div>`;
+      $("#ppMgNo").onclick=re;
+      $("#ppMgGo").onclick=async()=>{const to=$("#ppMgTo").value||$("#ppMgNew").value.trim().replace(/\s+/g," ");if(!to||to===t){toast("병합할 항목이나 새 이름을 정해 주세요.");return}
+        const go=$("#ppMgGo");go.disabled=true;go.textContent="옮기는 중…";
+        const N2=ppTaxDoc();const exist=N2[f].find(x=>ppNorm(x.t)===ppNorm(to));const target=exist?exist.t:to;
+        if(exist){N2[f]=N2[f].filter(x=>x.t!==t)}else{const x=N2[f].find(y=>y.t===t);x.t=target}
+        N2.alias[t]=target;Object.keys(N2.alias).forEach(k=>{if(N2.alias[k]===t)N2.alias[k]=target});delete N2.alias[target];
+        try{await ppSaveTax(N2);const r=await ppRetag(f,t,target);toast(`'${t}' → '${target}': 기록 ${r.n}건을 옮겼습니다${r.fail?`, ${r.fail}건 실패`:""}.`);re()}catch(x){toast(errMsg(x));go.disabled=false;go.textContent="적용"}};
+    }});
+  $("#ppSynSave").onclick=async()=>{const lines=$("#ppSyn").value.split(/\n+/).map(l=>[...new Set(l.split(/[,，]/).map(x=>x.trim()).filter(Boolean))]).filter(g=>g.length>1);
+    const N=ppTaxDoc();N.synonyms=lines;try{await ppSaveTax(N);toast(`동의어 ${lines.length}묶음을 저장했습니다.`);re()}catch(x){toast(errMsg(x))}};
+};
