@@ -40,7 +40,7 @@ function staffingSendForm(editor,projectId,requestId,request,partnerId,onClose,o
     <div class="fs">
       <label class="f"><span>제안 인원</span><input type="number" name="heads" min="1" max="${esc(maxHeads)}" required value="${esc(maxHeads)}"></label>
       <label class="f"><span>제안 단가 (${esc(request.unit)})</span><input type="number" name="price" min="1" max="9999999999" required value="${esc(suggested||"")}"></label>
-      <label class="f wide"><span>전달 메시지</span><textarea name="text" maxlength="2000" placeholder="작업 범위, 현장 조건, 숙식 등을 안내해 주세요."></textarea></label>
+      <label class="f wide"><span>전달 메시지</span><textarea name="text" maxlength="2000" placeholder="작업 범위, 현장 조건, 숙식 등을 안내해 주세요.">${esc(typeof ppBriefText==="function"?ppBriefText(request):"")}</textarea></label>
     </div>
     <p class="small staffing-error" role="alert" hidden></p>
     <div class="row staffing-actions"><button class="btn ghost" type="button" data-cancel>취소</button><button class="btn" type="submit">제안 보내기</button></div>
