@@ -23,7 +23,7 @@
 .staffing-filter select{padding-block:5px}
 .staffing-conditions{margin:4px 0 0}
 .staffing-result{margin:10px 0 6px}
-.staffing-table table{min-width:670px}
+.staffing-table table{min-width:730px}
 .staffing-table tbody th{max-width:140px;color:var(--fg);background:var(--surface);white-space:normal;overflow-wrap:anywhere}
 .staffing-table tbody tr:last-child th{border-bottom:0}
 .staffing-table th,.staffing-table td{padding:8px 10px}
@@ -33,6 +33,17 @@
 .staffing-form .f small{color:var(--muted);font-size:11px}
 .staffing-actions{justify-content:flex-end}
 .staffing-error{margin:0;color:var(--bad)}
+.staffing-offer-list:not(:empty){margin:10px 0 12px;padding:10px 12px;border:1px solid var(--line);border-radius:6px;background:var(--surface-2)}
+.staffing-offer-summary,.staffing-offer-buttons{display:flex;align-items:center;flex-wrap:wrap;gap:7px 12px}
+.staffing-offer-summary{font-size:12px}
+.staffing-offer-summary span{color:var(--muted)}
+.staffing-offer-buttons{margin-top:7px;gap:6px}
+.staffing-offer-buttons button{white-space:normal;text-align:left}
+.staffing-offer-buttons .pill{margin-left:4px}
+.staffing-offer-status{margin-bottom:10px}
+.staffing-offer-actions:empty{display:none}
+.staffing-offer-actions p{margin:0}
+.staffing-price{width:min(100%,240px)}
 @media (max-width:860px){
   .staffing-content{grid-template-columns:minmax(0,1fr)}
   .staffing-requests [role=group]{display:flex;gap:6px;overflow-x:auto;padding:3px}

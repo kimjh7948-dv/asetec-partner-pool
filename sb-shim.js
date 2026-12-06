@@ -92,7 +92,16 @@
       add: async d => { const r = collRef(path).doc(); await r.set(d); return r },
       onSnapshot: (cb, ecb) => watch("coll", path, order, cb, ecb)};
   }
-  const db = {doc: docRef, collection: p => collRef(p)};
+  async function staffingAction(offerId, action, payload){
+    const {data,error} = await sb.rpc("pp_staffing_action", {p_offer:offerId,p_action:action,p_data:payload});
+    if(error) throw fail(error);
+    ping("staffing_offers/" + data.offerId);
+    ping("deals/" + data.partnerId);
+    ping("deals/" + data.partnerId + "/items/" + data.offerId);
+    if(data.messagePath) ping(data.messagePath);
+    return data;
+  }
+  const db = {doc: docRef, collection: p => collRef(p), staffingAction};
   const user = {id: async () => ME && ME.id, canEdit: async () => ADMIN, staff: async () => STAFF, email: () => ME && ME.email};
   const downloads = {save: async ({filename, data, mimeType}) => {
     const blob = new Blob(["﻿" + data], {type: mimeType || "text/csv;charset=utf-8"});

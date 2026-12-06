@@ -392,7 +392,7 @@ function num(v){const n=Number(String(v||"").replace(/[^0-9.]/g,""));return v===
 /* ---------- 상태 ---------- */
 let db=null,user=null,uid=null,isAdmin=false,preview=false,browse=false,staffRole=null,staffName="";
 let view="";
-const S={entities:null,contracts:{},settlements:{},ackCache:{},myAcks:{},partners:{},approvals:{},projects:{},deals:{},refcodes:{},rates:null,me:undefined,myAp:undefined,myDeal:undefined,myPriv:undefined,myItems:{},loaded:{}};
+const S={entities:null,contracts:{},settlements:{},ackCache:{},myAcks:{},partners:{},approvals:{},projects:{},deals:{},staffingOffers:{},refcodes:{},rates:null,me:undefined,myAp:undefined,myDeal:undefined,myPriv:undefined,myItems:{},loaded:{}};
 let subs=[];let drawerSubs=[];let editing=false;let renderQueued=false;
 const filters={q:"",type:"",st:"",region:"",ap:"",group:""};
 
@@ -429,7 +429,7 @@ function start(){
   if(role()==="admin"){
     view=view&&ADMIN_VIEWS[view]?view:"dash";
     watchColl("partners","partners");watchColl("approvals","approvals");watchColl("projects","projects");
-    watchColl("deals","deals");watchColl("refcodes","refcodes");watchColl("contracts","contracts");watchColl("settlements","settlements");watchDoc("settings/entities","entities");watchDoc("rates/standard","rates");evWatch();
+    watchColl("deals","deals");watchColl("staffing_offers","staffingOffers");watchColl("refcodes","refcodes");watchColl("contracts","contracts");watchColl("settlements","settlements");watchDoc("settings/entities","entities");watchDoc("rates/standard","rates");evWatch();
   }else if(role()==="staff"){
     view="eval";evWatch();
   }else{
@@ -681,8 +681,12 @@ function openPartner(id){
 /* ---------- 관리자: 프로젝트 ---------- */
 ADMIN_R.projects=function(m){
   const pr=Object.entries(S.projects).sort((a,b)=>(b[1].createdAt||0)-(a[1].createdAt||0));
+  const offerCounts=new Map();
+  for(const offer of Object.values(S.staffingOffers)){
+    offerCounts.set(offer.projectId,(offerCounts.get(offer.projectId)||0)+1);
+  }
   m.innerHTML=head("프로젝트 협의","프로젝트를 만들고 적합한 파트너에게 역할·단가를 제안해 협의합니다.",`<button class="btn" id="newProj">새 프로젝트</button>`)+loadNote(["projects","deals"])+
-  (pr.length?`<div class="tablewrap"><table><thead><tr><th>프로젝트</th><th>계약주체</th><th>고객사 / 현장</th><th>지역</th><th>기간</th><th>필요 역할</th><th class="num">제안</th><th>상태</th></tr></thead><tbody>${pr.map(([id,p])=>`<tr class="click" data-id="${esc(id)}"><td><button class="project-link" type="button">${esc(p.title)}</button></td><td>${entTag(p.entity)}</td><td>${esc(p.customer||"")}<div class="small muted">${esc(p.site||"")}</div></td><td>${esc(p.region||"")}</td><td class="small">${esc(p.start||"")} ~ ${esc(p.end||"")}</td><td>${arr(p.needs).map(t=>`<span class="tag">${esc(t)}</span>`).join("")}</td><td class="num">${arr(p.invites).length}</td><td><span class="tag">${esc(p.status||"준비")}</span></td></tr>`).join("")}</tbody></table></div>`:`<div class="empty"><b>등록된 프로젝트가 없습니다</b>'새 프로젝트'로 현장 정보와 필요 역할을 등록한 뒤 파트너에게 제안을 보내세요.</div>`);
+  (pr.length?`<div class="tablewrap"><table><thead><tr><th>프로젝트</th><th>계약주체</th><th>고객사 / 현장</th><th>지역</th><th>기간</th><th>필요 역할</th><th class="num">제안</th><th>상태</th></tr></thead><tbody>${pr.map(([id,p])=>`<tr class="click" data-id="${esc(id)}"><td><button class="project-link" type="button">${esc(p.title)}</button></td><td>${entTag(p.entity)}</td><td>${esc(p.customer||"")}<div class="small muted">${esc(p.site||"")}</div></td><td>${esc(p.region||"")}</td><td class="small">${esc(p.start||"")} ~ ${esc(p.end||"")}</td><td>${arr(p.needs).map(t=>`<span class="tag">${esc(t)}</span>`).join("")}</td><td class="num">${arr(p.invites).length+(offerCounts.get(id)||0)}</td><td><span class="tag">${esc(p.status||"준비")}</span></td></tr>`).join("")}</tbody></table></div>`:`<div class="empty"><b>등록된 프로젝트가 없습니다</b>'새 프로젝트'로 현장 정보와 필요 역할을 등록한 뒤 파트너에게 제안을 보내세요.</div>`);
   m.querySelectorAll("tr[data-id]").forEach(r=>r.onclick=()=>openProject(r.dataset.id));
   $("#newProj").onclick=()=>projectForm();
 };
@@ -705,17 +709,17 @@ function projectForm(id){
   $("#pf").onsubmit=async e=>{e.preventDefault();const o=fd(e.target);const data={entity:o.entity||"아세테크",title:o.title.trim(),customer:o.customer,site:o.site,region:o.region,status:o.status,start:o.start,end:o.end,needs:arr(o.needs),scope:o.scope,memo:o.memo,updatedAt:Date.now()};
     try{if(id){await db.doc("projects/"+id).update(data);toast("저장했습니다.");openProject(id)}else{const pid="p"+Date.now().toString(36)+rid(3);await db.doc("projects/"+pid).set(Object.assign(data,{createdAt:Date.now(),invites:[],by:uid}));toast("프로젝트를 등록했습니다.");S.projects[pid]=data;openProject(pid)}}catch(err){toast(errMsg(err))}};
 }
-function openProject(id){
+function openProject(id,requestId=""){
   const p=S.projects[id];if(!p)return;
   const d=openDrawer(p.title,`${esc(p.customer||"")} · ${esc(p.region||"")}`);
   d.closest(".drawer").classList.add("project-drawer");
   const inv=arr(p.invites);
   d.innerHTML=`<div class="panel project-summary"><dl class="kv"><dt>계약주체</dt><dd>${entTag(p.entity)}</dd><dt>현장</dt><dd>${esc(p.site||"–")}</dd><dt>기간</dt><dd>${esc(p.start||"")} ~ ${esc(p.end||"")}</dd><dt>상태</dt><dd>${esc(p.status||"준비")}</dd><dt>필요 분야</dt><dd>${arr(p.needs).map(t=>`<span class="tag">${esc(t)}</span>`).join("")||"–"}</dd><dt>업무 범위</dt><dd>${esc(p.scope||"–")}</dd>${p.memo?`<dt>내부 메모</dt><dd>${esc(p.memo)}</dd>`:""}</dl><div class="row" style="margin-top:10px"><button class="btn ghost sm" id="pjEdit">프로젝트 수정</button></div></div>
    <section class="panel staffing-panel" id="pjStaffing" aria-labelledby="staffingTitle"></section>
-   <div class="panel"><h2>제안·협의 현황</h2><div id="pjInv">${inv.length?"불러오는 중…":`<p class="small muted">아직 제안을 보낸 파트너가 없습니다.</p>`}</div></div>
-   <div class="panel"><h2>파트너에게 제안 보내기</h2><div id="pjCand"></div></div>`;
+   <div class="panel"><h2>프로젝트 단위 제안·협의</h2><div id="pjInv">${inv.length?"불러오는 중…":`<p class="small muted">프로젝트 단위로 보낸 제안이 없습니다.</p>`}</div></div>
+   <div class="panel"><h2>프로젝트 단위 제안 보내기</h2><div id="pjCand"></div></div>`;
   $("#pjEdit").onclick=()=>projectForm(id);
-  mountProjectStaffing($("#pjStaffing"),id,p);
+  mountProjectStaffing($("#pjStaffing"),id,p,requestId);
   // 제안 현황: 각 제안 문서 구독
   const box=$("#pjInv");const items={};
   const draw=()=>{if(!inv.length)return;box.innerHTML=`<div class="tablewrap"><table><thead><tr><th>파트너</th><th>역할</th><th>상태</th><th class="num">아세테크 제안</th><th class="num">파트너 제시</th><th class="num">합의</th></tr></thead><tbody>${inv.map(x=>{const it=items[x.oid];const pn=(S.partners[x.puid]&&S.partners[x.puid].name)||x.name||"파트너";if(!it)return `<tr><td>${esc(pn)}</td><td colspan="5" class="muted small">불러오는 중</td></tr>`;return `<tr class="click" data-p="${esc(x.puid)}" data-o="${esc(x.oid)}"><td>${esc(pn)}${it.lastMsgBy==="partner"&&OFFER_OPEN.includes(it.status)?' <span class="cnt pill of-협의중">회신</span>':""}</td><td class="small">${esc(it.role||"")}</td><td>${ofPill(it.status)}</td><td class="num">${won(it.adminPrice)}</td><td class="num">${won(it.partnerPrice)}</td><td class="num">${it.agreedPrice?"<b>"+won(it.agreedPrice)+"</b>":"–"}</td></tr>`}).join("")}</tbody></table></div><p class="small muted" style="margin:6px 0 0">단위: ${esc([...new Set(Object.values(items).map(i=>i.unit))].join(", ")||"–")}</p>`;
@@ -763,7 +767,17 @@ async function sendOffer(pid,o){
 }
 
 /* ---------- 협의 스레드 (공용) ---------- */
-function openOffer(puid,oid){
+function offerContractDraft(puid,oid,item){
+  const types=arr((S.partners[puid]||{}).types);
+  const type=types.includes("시공인력(개인)")?"daily":(types.some(t=>t==="시공팀(설치)"||t==="전기팀")?"sub":"free");
+  const unit={"원/일":"일","원/월":"월","원/M·M":"월","일괄(식)":"기성"}[item.unit]||"일";
+  const project=S.projects[item.projectId]||{};
+  contractForm(null,{entity:project.entity||"아세테크",partnerId:puid,projectId:item.projectId,
+    unitPrice:item.agreedPrice,unit,role:item.role,dealOid:oid,type,start:item.start||project.start||"",
+    end:item.end||project.end||"",status:"초안"});
+}
+function openOffer(puid,oid,returnToProject){
+  if(oid.startsWith("s_")) return openStaffingOffer(puid,oid,returnToProject);
   const mine=role()==="admin"?"admin":"partner";
   const d=openDrawer("프로젝트 협의","");
   d.innerHTML=`<div id="ofHead"></div><div class="thread" id="ofThread"><p class="muted small">불러오는 중…</p></div><div id="ofCompose"></div>`;
@@ -784,7 +798,7 @@ function openOffer(puid,oid){
   };
   const drawCompose=()=>{const c=$("#ofCompose");if(!c||!item)return;
     if(!OFFER_OPEN.includes(item.status)){c.innerHTML=`<div class="note info">이 협의는 '${esc(item.status)}' 상태로 종료되었습니다.${item.agreedPrice?` 합의 단가 ${won(item.agreedPrice)} ${esc(item.unit||"")}.`:""}</div>`+(mine==="admin"&&item.status!=="종료"?`<div class="row" style="margin-top:8px">${item.status==="합의"?`<button class="btn accent sm" id="ofContract">계약 초안 만들기</button>`:""}<button class="btn ghost sm" id="ofReopen">협의 다시 열기</button></div>`:"");
-    const oc=$("#ofContract");if(oc)oc.onclick=()=>{const pt=arr((S.partners[puid]||{}).types);const type=pt.includes("시공인력(개인)")?"daily":(pt.some(t=>t==="시공팀(설치)"||t==="전기팀")?"sub":"free");const unit={"원/일":"일","원/월":"월","원/M·M":"월","일괄(식)":"기성"}[item.unit]||"일";const prj=S.projects[item.projectId]||{};contractForm(null,{entity:prj.entity||"아세테크",partnerId:puid,projectId:item.projectId,unitPrice:item.agreedPrice,unit,role:item.role,dealOid:oid,type,start:prj.start||"",end:prj.end||"",status:"초안"})};const ro=$("#ofReopen");if(ro)ro.onclick=()=>act("협의중","다시 열기");return}
+    const oc=$("#ofContract");if(oc)oc.onclick=()=>offerContractDraft(puid,oid,item);const ro=$("#ofReopen");if(ro)ro.onclick=()=>act("협의중","다시 열기");return}
     const cur=mine==="admin"?item.partnerPrice:item.adminPrice;
     c.innerHTML=`<form id="ofForm" class="panel stack" style="gap:8px"><label class="f"><span>메시지</span><textarea name="text" placeholder="${mine==="admin"?"역할·조건·일정 안내":"질문, 가능 일정, 조건 회신"}"></textarea></label>
       <div class="row"><input type="text" inputmode="numeric" name="price" placeholder="${mine==="admin"?"수정 제안 단가 (원)":"희망 단가 제시 (원)"}" style="max-width:200px"><span class="small muted">${esc(item.unit||"")}</span></div>
@@ -1036,7 +1050,7 @@ PARTNER_VIEWS_R.home=function(m){
   $("#qFrom").onchange=e=>save({availableFrom:e.target.value});
   bindOfferRows(m);
 };
-function offerTable(list){return `<div class="tablewrap"><table><thead><tr><th>프로젝트</th><th>역할</th><th>상태</th><th class="num">제안 단가</th><th>최근</th></tr></thead><tbody>${list.sort((a,b)=>(b.lastMsgAt||0)-(a.lastMsgAt||0)).map(i=>`<tr class="click" data-o="${esc(i._id)}"><td><b>${esc(i.projectTitle)}</b><div class="small muted">${esc(i.region||"")} · ${esc(i.period||"")}</div></td><td class="small">${esc(i.role)}</td><td>${ofPill(i.status)}${i.lastMsgBy==="admin"&&OFFER_OPEN.includes(i.status)?' <span class="tag">새 메시지</span>':""}</td><td class="num">${won(i.agreedPrice||i.adminPrice)}<div class="small muted">${esc(i.unit||"")}</div></td><td class="small muted">${esc(fmtTime(i.lastMsgAt))}</td></tr>`).join("")}</tbody></table></div>`}
+function offerTable(list){return `<div class="tablewrap"><table><thead><tr><th>프로젝트</th><th>역할</th><th>상태</th><th class="num">제안 단가</th><th>최근</th></tr></thead><tbody>${list.sort((a,b)=>(b.lastMsgAt||0)-(a.lastMsgAt||0)).map(i=>`<tr class="click" data-o="${esc(i._id)}"><td><b>${esc(i.projectTitle)}</b><div class="small muted">${esc(i.region||"")} · ${esc(i.period||"")}</div></td><td class="small">${esc(i.role)}</td><td>${i.staffingState?staffingStatePill(i):ofPill(i.status)}${i.lastMsgBy==="admin"&&OFFER_OPEN.includes(i.status)?' <span class="tag">새 메시지</span>':""}</td><td class="num">${won(i.agreedPrice||i.adminPrice)}<div class="small muted">${esc(i.unit||"")}</div></td><td class="small muted">${esc(fmtTime(i.lastMsgAt))}</td></tr>`).join("")}</tbody></table></div>`}
 function bindOfferRows(m){m.querySelectorAll("tr[data-o]").forEach(r=>r.onclick=()=>openOffer(uid,r.dataset.o))}
 PARTNER_VIEWS_R.offers=function(m){
   const items=Object.entries(S.myItems).map(([id,i])=>Object.assign({_id:id},i));
@@ -1459,6 +1473,7 @@ function openDrawer(title,subHtml){
 function closeDrawer(){stopDrawerSubs();$("#drawerRoot").innerHTML=""}
 document.addEventListener("keydown",e=>{if(e.key==="Escape"&&$("#drawerRoot").innerHTML)closeDrawer()});
 </script>
+<script src="staffing-offers.js"></script>
 <script src="staffing.js"></script>
 <script src="eval.js"></script>
 </html>
