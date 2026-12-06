@@ -201,7 +201,7 @@ function ppBindFilterBar(m,rerender){
 }
 
 /* ---------- 데이터 구독 ---------- */
-function ppWatch(){watchColl("cands","cands");watchColl("pgroups","pgroups");ppWatchTax()}
+function ppWatch(){watchColl("cands","cands");watchColl("pgroups","pgroups");watchDoc("settings/channels","chanCfg");ppWatchTax()}
 function ppWatchTax(){if(S.loaded&&S.loaded.taxonomy!==undefined)return;watchDoc("settings/taxonomy","taxonomy")}
 
 /* ---------- 후보함(서치) ---------- */
@@ -210,6 +210,39 @@ const PP_CHANNELS=[
   {k:"실픽",platform:true},{k:"가다 팀즈",platform:true},{k:"위시켓",platform:true},{k:"원티드긱스",platform:true},{k:"이랜서",platform:true},
   {k:"탤런트뱅크",platform:true},{k:"크몽",platform:true},{k:"숨고",platform:true},{k:"데브기어",platform:false},{k:"기타",platform:false}
 ];
+/* 플랫폼 계정: settings/channels {joined:{이름:{on,entity,since}}} (관리자 전용) */
+const PP_PLATFORM_INFO={
+  "실픽":{url:"https://silpick.com/",use:"PLC·전장·기구조립·설계 개인 (부울경 시범 1순위)",how:"일감(기간·지역·보수) 등록 → 직무·기술 태그·설비 경험·활동 지역으로 인재 확인 → 일감 기준 제안"},
+  "위시켓":{url:"https://www.wishket.com/",use:"WCS·WMS·PLC 통신 등 S/W 개발 (외주·기간제)",how:"프로젝트 등록(범위·기간·예산) → 지원 파트너 포트폴리오 비교 → 미팅 후 플랫폼 안에서 계약"},
+  "탤런트뱅크":{url:"https://www.talentbank.co.kr/",use:"물류 운영·자동화 컨설턴트, 기간제 PM (1회 자문 포함)",how:"의뢰 등록(과제·기간·형태) → 매니저가 전문가 추천 → 인터뷰 후 플랫폼 계약"},
+  "가다 팀즈":{url:"",use:"시공 인력·팀",how:""},"원티드긱스":{url:"https://www.wanted.co.kr/gigs",use:"IT·기획 프리랜서",how:""},
+  "이랜서":{url:"https://www.elancer.co.kr/",use:"IT 프리랜서",how:""},"크몽":{url:"https://kmong.com/",use:"도면·소규모 외주",how:""},"숨고":{url:"https://soomgo.com/",use:"지역 소규모 시공",how:""}
+};
+const PP_PLATFORM_DEFAULT_ON=["실픽","위시켓","탤런트뱅크"];
+function ppJoined(){const j=(S.chanCfg&&S.chanCfg.joined)||null;if(!j)return Object.fromEntries(PP_PLATFORM_DEFAULT_ON.map(k=>[k,{on:true,entity:"",since:"2026-12-07"}]));return j}
+function ppPlatformPanel(){
+  const J=ppJoined(),C=S.cands||{};
+  const plats=PP_CHANNELS.filter(c=>c.platform).map(c=>c.k);
+  const on=plats.filter(k=>J[k]&&J[k].on),off=plats.filter(k=>!(J[k]&&J[k].on));
+  const ents=[["","계정 주체 미확인"],["아세테크","아세테크"],["아세온","아세온"],["개인(이사)","개인 명의"]];
+  const card=k=>{const i=PP_PLATFORM_INFO[k]||{},j=J[k]||{};const n=Object.values(C).filter(c=>c.channel===k&&c.status!=="제외").length;
+    return `<div class="pp-plat"><div class="row" style="justify-content:space-between"><b>${esc(k)}</b>${i.url?`<a class="btn ghost sm" href="${esc(i.url)}" target="_blank" rel="noopener">열기 ↗</a>`:""}</div>
+    <div class="small">${esc(i.use||"")}</div>${i.how?`<div class="small muted" style="margin-top:4px">${esc(i.how)}</div>`:""}
+    <div class="row" style="margin-top:8px;gap:6px">${isAdmin?`<select data-plat-ent="${esc(k)}" aria-label="${esc(k)} 계정 주체" style="max-width:150px">${ents.map(([v,l])=>`<option value="${esc(v)}" ${v===(j.entity||"")?"selected":""}>${esc(l)}</option>`).join("")}</select>`:`<span class="small muted">${esc(j.entity||"계정 주체 미확인")}</span>`}
+    <button type="button" class="btn ghost sm" data-plat-filter="${esc(k)}">후보 ${n}</button>${isAdmin?`<button type="button" class="btn ghost sm" data-plat-off="${esc(k)}" title="가입 표시 해제">해제</button>`:""}</div></div>`};
+  return `<div class="panel"><h2>가입한 플랫폼 <span class="small muted">(${on.length}곳)</span></h2>
+   <div class="pp-plat-grid">${on.map(card).join("")||'<p class="small muted">아직 표시된 플랫폼이 없습니다.</p>'}</div>
+   ${off.length&&isAdmin?`<div class="row" style="margin-top:10px"><span class="small muted">가입하면 표시:</span>${off.map(k=>`<button type="button" class="btn ghost sm" data-plat-on="${esc(k)}">+ ${esc(k)}</button>`).join("")}</div>`:""}
+   <p class="small muted" style="margin:10px 0 0">플랫폼에서 찾은 후보는 후보 추가 때 출처를 그 플랫폼으로 고르세요. 의뢰·계약·결제는 플랫폼 안에서만 하고, 우리 풀 가입 권유나 거래 전 연락처 교환은 하지 않습니다.</p></div>`;
+}
+async function ppSavePlat(k,patch){const J=JSON.parse(JSON.stringify(ppJoined()));J[k]=Object.assign({on:true,entity:"",since:new Date().toISOString().slice(0,10)},J[k]||{},patch);
+  try{await db.doc("settings/channels").set({joined:J,updatedAt:Date.now(),by:uid},{merge:true});toast("저장했습니다.")}catch(e){toast(errMsg(e))}}
+function ppBindPlatform(m,rerender){
+  m.querySelectorAll("[data-plat-filter]").forEach(b=>b.onclick=()=>{pcf.channel=b.dataset.platFilter;rerender()});
+  m.querySelectorAll("[data-plat-ent]").forEach(s=>s.onchange=()=>ppSavePlat(s.dataset.platEnt,{entity:s.value}));
+  m.querySelectorAll("[data-plat-on]").forEach(b=>b.onclick=()=>ppSavePlat(b.dataset.platOn,{on:true,since:new Date().toISOString().slice(0,10)}));
+  m.querySelectorAll("[data-plat-off]").forEach(b=>b.onclick=()=>ppSavePlat(b.dataset.platOff,{on:false}));
+}
 const PP_CH_PLATFORM=Object.fromEntries(PP_CHANNELS.map(c=>[c.k,c.platform]));
 const PP_CSTATUS=["발굴","접촉","검증","초대","가입 완료","보류","제외"];
 const PP_INSTALL_ONLY=[["","미확인"],["가능","설치만 수락 가능"],["불가","제작·납품 포함만 가능"],["해당 없음","해당 없음"]];
@@ -276,6 +309,7 @@ ADMIN_R.cands=function(m){ppSync();
   m.innerHTML=head("후보함 (서치)","외부에서 찾은 개인·팀·업체 후보를 검증해 파트너 풀로 연결합니다. 관리자만 볼 수 있고 파트너에게는 보이지 않습니다.",`<button class="btn" id="ppNewCand">후보 추가</button>`)+loadNote(["cands","partners","approvals"])+`
   <div class="stack">
    <div class="panel"><h2>권역 공백판 <span class="small muted">(승인 파트너 / 후보)</span></h2>${ppGapTable()}</div>
+   ${ppPlatformPanel()}
    <details class="panel pp-terms"><summary><b>검색 도우미</b> <span class="small muted">— 시·군과 공종을 골라 바로 검색합니다(자동 수집은 하지 않습니다)</span></summary>
      <div class="row" style="margin-top:10px"><input type="text" id="ppPlace" placeholder="시·군 (예: 김해)" style="max-width:160px"><span class="small muted">공종별 검색어를 누르면 새 창으로 검색합니다.</span></div>
      <div class="stack" style="gap:6px;margin-top:8px">${PP_SEARCH_TERMS.map(g=>`<div class="row"><b class="small" style="min-width:110px">${esc(g.k)}</b>${g.terms.map(t=>`<button type="button" class="btn ghost sm" data-term="${esc(t)}">${esc(t)}</button>`).join("")}</div>`).join("")}</div>
@@ -304,6 +338,7 @@ ADMIN_R.cands=function(m){ppSync();
   const rs=$("#pcReset");if(rs)rs.onclick=()=>{Object.keys(pcf).forEach(k=>pcf[k]="");rerender()};
   m.querySelectorAll("[data-gap]").forEach(b=>b.onclick=()=>{const [a,g]=b.dataset.gap.split("|");pcf.area=a;pcf.group=g;rerender()});
   m.querySelectorAll("[data-cand]").forEach(r=>r.onclick=()=>ppOpenCand(r.dataset.cand));
+  ppBindPlatform(m,rerender);
   m.querySelectorAll("[data-term]").forEach(b=>b.onclick=()=>{const place=$("#ppPlace").value.trim();$("#ppLinks").innerHTML=`<span class="small muted">"${esc([place,b.dataset.term].filter(Boolean).join(" "))}"</span>`+ppSearchLinks(place,b.dataset.term).map(([l,u])=>`<a class="btn ghost sm" href="${esc(u)}" target="_blank" rel="noopener noreferrer">${esc(l)}에서 검색</a>`).join("")});
   $("#ppNewCand").onclick=()=>ppOpenCand("");
   const sd=$("#ppSeed");if(sd)sd.onclick=async()=>{sd.disabled=true;try{const now=Date.now();for(const s of PP_SEED){if(S.cands&&S.cands[s.id])continue;const {id,...d}=s;

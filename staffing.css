@@ -187,3 +187,8 @@ tr.attention-target{background:var(--ink-soft);outline:2px solid var(--ink);outl
 .subbar .cnt{font-family:var(--f-mono);font-size:11px;background:var(--accent);color:#1b1206;border-radius:9px;padding:0 6px;min-width:18px;line-height:18px;text-align:center;font-weight:600}
 .sb-icon .cnt{position:absolute;top:-6px;right:-6px;font-size:10px;min-width:16px;line-height:16px;padding:0 4px}
 @media (max-width:820px){.subbar{margin:-4px 0 14px}.sb-tab{padding:6px 11px;font-size:13px}.sb-icon{width:34px;height:34px}}
+
+/* 가입한 플랫폼 */
+.pp-plat-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:10px}
+.pp-plat{border:1px solid var(--line);border-radius:10px;padding:12px;background:var(--surface)}
+.pp-plat a.btn{text-decoration:none}
