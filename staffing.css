@@ -71,3 +71,31 @@
   .staffing-table tbody th,.staffing-table td{padding:0;border:0;min-width:0;overflow-wrap:anywhere}
   .staffing-table td[data-label]::before{content:attr(data-label);display:block;margin-bottom:2px;color:var(--muted);font-size:11px;font-weight:700}
 }
+
+/* Pool structure, search and candidate box */
+.pp-filters{margin-top:8px;padding-top:8px;border-top:1px dashed var(--line)}
+.pp-filters select{max-width:170px}
+.pp-groups{margin-top:8px;gap:6px}
+.pp-chip{display:inline-flex;align-items:center;gap:0}
+.pp-chip .x{border:0;background:none;color:var(--muted);cursor:pointer;font-size:15px;padding:0 6px}
+.pp-mini{margin-top:2px}
+.pp-mini .tag{font-size:11px}
+.pp-gaptbl th,.pp-gaptbl td{text-align:center}
+.pp-gaptbl tbody th{text-align:left;white-space:nowrap}
+.pp-gap button{display:grid;width:100%;gap:1px;border:1px solid var(--line);border-radius:5px;background:var(--surface);padding:6px 4px;cursor:pointer;color:var(--fg)}
+.pp-gap button b{font-size:16px}
+.pp-gap button span{font-size:11px;color:var(--muted)}
+.pp-gap.pp-empty button{border-style:dashed;border-color:var(--bad)}
+.pp-gap.pp-empty button b{color:var(--bad)}
+.pp-pilot .pp-gap.pp-empty button{background:var(--bad-soft)}
+.pp-gap button:hover{border-color:var(--ink)}
+.pp-pilot th{color:var(--ink)}
+.pp-terms summary{cursor:pointer}
+.pp-kind[hidden]{display:none}
+.pp-req-more{border:1px solid var(--line);border-radius:6px;padding:8px 10px}
+.pp-req-more summary{cursor:pointer}
+.pp-req-more select[multiple]{min-height:130px}
+.pp-kindtag{font-size:11px;color:var(--ink)}
+
+#main .panel>.row>select,#main .pp-filters>select{flex:1 1 150px;width:auto;max-width:210px}
+#main .panel>.row>input[type=text]{flex:2 1 220px}

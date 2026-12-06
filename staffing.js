@@ -29,6 +29,7 @@
         <label class="f"><span>예산 상한 <small>선택 · 원</small></span><input name="budget" type="number" min="1" max="9999999999" step="1" value="${esc(r.budget)}"></label>
         <label class="f"><span>단가 기준</span><select name="unit">${options(UNITS,r.unit)}</select></label>
       </div>
+      ${typeof ppReqFields==="function"?ppReqFields(r):""}
       <p class="small staffing-error" role="alert" hidden></p>
       <div class="row staffing-actions"><button type="button" class="btn ghost" data-cancel>취소</button><button class="btn" type="submit">요청 저장</button></div>
     </form>`;
@@ -75,6 +76,7 @@
     if(request.budget&&!rate) review.push("희망 단가 미입력");
     if(request.budget&&rate&&unit!==request.unit) review.push("단가 기준 비교 필요");
     if(end<today) review.push("요청 일정 경과");
+    if(typeof ppReview==="function") review.push(...ppReview(p,request));
 
     return {id,p,typeFits,status,lastConfirm,headcount,regions,skills,rate,unit,mismatch,review,restricted,
       fit:mismatch.length?"mismatch":review.length?"review":"match"};
@@ -86,7 +88,7 @@
     const online = !p.offline&&/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(c.id);
     const canStart = canSend&&!c.restricted&&online&&(!offer||offer.staffingState==="declined");
     return `<tr role="row" data-candidate="${esc(c.id)}" data-fit="${c.fit}">
-      <th scope="row" role="rowheader"><b>${esc(p.name||"이름 미입력")}</b>${p.company?'<div class="small muted">'+esc(p.company)+'</div>':""}${p.offline?'<div class="small muted">직접 등록</div>':""}</th>
+      <th scope="row" role="rowheader"><b>${esc(p.name||"이름 미입력")}</b>${p.company?'<div class="small muted">'+esc(p.company)+'</div>':""}${typeof ppBadges==="function"?ppBadges(p):""}${p.offline?'<div class="small muted">직접 등록</div>':""}</th>
       <td role="cell" class="staffing-fit"><span class="pill ${fit.style}">${fit.label}</span>
         ${c.mismatch.concat(c.review).map(reason=>'<div class="small staffing-reason">'+esc(reason)+'</div>').join("")}</td>
       <td role="cell" data-label="투입 상태">${stPill(c.status)}${calendarDay(p.availableFrom)!==null?'<div class="small muted">등록 가용일 '+esc(p.availableFrom)+'</div>':""}
@@ -196,8 +198,9 @@
       const offerHTML = renderOffers(offers);
       if(lastOffers!==offerHTML)offerList.innerHTML=lastOffers=offerHTML;
       const key = Object.keys(FIT).find(key=>FIT[key].label===filter.value)||"";
-      conditionSummary.textContent = [request.type,request.region,period(request),request.heads+"명",
-        request.budget?won(request.budget)+" "+request.unit+" 이하":""].filter(Boolean).join(" · ");
+      conditionSummary.textContent = [request.kind&&typeof ppReqKindLabel==="function"?ppReqKindLabel(request.kind):"",request.type,request.region,period(request),request.heads+"명",
+        request.budget?won(request.budget)+" "+request.unit+" 이하":"",
+        arr(request.works).join(", "),arr(request.plc).join(", "),arr(request.shifts).length?arr(request.shifts).join("·")+" 포함":"",request.urgent?"긴급":""].filter(Boolean).join(" · ");
       const projectStatus = (S.projects[projectId]||project).status;
       const canSend = isAdmin&&S.loaded.staffingOffers===true&&!["완료","취소"].includes(projectStatus)&&calendarDay(request.end)>=seoulToday();
       const html = candidateTable(request,key,offers,canSend);
@@ -233,7 +236,7 @@
         html = '<div class="empty"><b>등록된 투입 요청이 없습니다</b>역할과 기간, 필요 인원을 입력하면 승인 파트너를 비교할 수 있습니다.</div>';
       }else if(requests.size){
         html = '<div role="group" aria-label="투입 요청 목록">'+Array.from(requests,([id,r])=>
-          `<button type="button" class="staffing-request" data-request="${esc(id)}" aria-pressed="${id===selected}"><b>${esc(r.role)}</b><span>${esc(r.region)} · ${esc(r.heads)}명</span><span>${esc(period(r))}</span></button>`
+          `<button type="button" class="staffing-request" data-request="${esc(id)}" aria-pressed="${id===selected}"><b>${esc(r.role)}</b>${r.kind&&typeof ppReqKindLabel==="function"?'<span class="pp-kindtag">'+esc(ppReqKindLabel(r.kind))+'</span>':""}<span>${esc(r.region)} · ${esc(r.heads)}명</span><span>${esc(period(r))}</span></button>`
         ).join("")+'</div>'+(isAdmin?(selectedOffers().length?'<p class="small muted">제안이 연결된 요청입니다. 조건을 변경하려면 새 요청을 추가해 주세요.</p>':'<button type="button" class="btn ghost sm staffing-edit">선택한 요청 수정</button>'):"");
       }
       if(html!==lastList){
@@ -270,6 +273,7 @@
       const cancel = form.querySelector("[data-cancel]");
       const showError = text=>{feedback.textContent=text;feedback.hidden=false;};
       cancel.onclick = ()=>{closeForm();add.focus();};
+      if(typeof ppBindReqFields==="function") ppBindReqFields(form);
       form.elements.role.focus();
       form.onsubmit = async event=>{
         event.preventDefault();
@@ -285,7 +289,8 @@
         const data = {
           role,type:input.type,region:input.region,start:input.start,end:input.end,
           heads:Number(input.heads),skills:[...new Set(input.skills.split(/[,\n]+/).map(s=>s.trim()).filter(Boolean))],
-          budget:input.budget?Number(input.budget):null,unit:input.unit,updatedAt:now,updatedBy:uid
+          budget:input.budget?Number(input.budget):null,unit:input.unit,updatedAt:now,updatedBy:uid,
+          ...(typeof ppReqData==="function"?ppReqData(form):{})
         };
         save.disabled = cancel.disabled = true;
         try{

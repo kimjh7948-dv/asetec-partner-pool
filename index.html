@@ -392,9 +392,9 @@ function num(v){const n=Number(String(v||"").replace(/[^0-9.]/g,""));return v===
 /* ---------- 상태 ---------- */
 let db=null,user=null,uid=null,isAdmin=false,preview=false,browse=false,staffRole=null,staffName="";
 let view="";
-const S={entities:null,contracts:{},settlements:{},ackCache:{},myAcks:{},partners:{},approvals:{},projects:{},deals:{},staffingOffers:{},refcodes:{},rates:null,me:undefined,myAp:undefined,myDeal:undefined,myPriv:undefined,myItems:{},loaded:{}};
+const S={entities:null,contracts:{},settlements:{},ackCache:{},myAcks:{},partners:{},approvals:{},projects:{},deals:{},staffingOffers:{},cands:{},pgroups:{},refcodes:{},rates:null,me:undefined,myAp:undefined,myDeal:undefined,myPriv:undefined,myItems:{},loaded:{}};
 let subs=[];let drawerSubs=[];let editing=false;let renderQueued=false;
-const filters={q:"",type:"",st:"",region:"",ap:"",group:""};
+const filters={q:"",type:"",st:"",region:"",ap:"",group:"",ent:"",area:"",work:"",plc:"",equip:"",shift:"",urgent:""};
 
 function stopSubs(){try{stopWorkSubs()}catch(e){}try{stopChat()}catch(e){}subs.forEach(u=>{try{u()}catch(e){}});subs=[]}
 function stopDrawerSubs(){drawerSubs.forEach(u=>{try{u()}catch(e){}});drawerSubs=[]}
@@ -429,7 +429,7 @@ function start(){
   if(role()==="admin"){
     view=view&&ADMIN_VIEWS[view]?view:"dash";
     watchColl("partners","partners");watchColl("approvals","approvals");watchColl("projects","projects");
-    watchColl("deals","deals");watchColl("staffing_offers","staffingOffers");watchColl("refcodes","refcodes");watchColl("contracts","contracts");watchColl("settlements","settlements");watchDoc("settings/entities","entities");watchDoc("rates/standard","rates");evWatch();
+    watchColl("deals","deals");watchColl("staffing_offers","staffingOffers");watchColl("refcodes","refcodes");watchColl("contracts","contracts");watchColl("settlements","settlements");watchDoc("settings/entities","entities");watchDoc("rates/standard","rates");evWatch();if(typeof ppWatch==="function")ppWatch();
   }else if(role()==="staff"){
     view="eval";evWatch();
   }else{
@@ -449,7 +449,7 @@ function renderSideFoot(){
 }
 
 /* ---------- 내비 ---------- */
-const ADMIN_VIEWS={dash:"현황판",msg:"메시지",pool:"파트너 풀",eval:"협력사 평가",approve:"가입 승인",projects:"프로젝트 협의",contracts:"계약",work:"투입 관리",settle:"정산",rates:"지역별 단가",refs:"추천인 관리"};
+const ADMIN_VIEWS={dash:"현황판",msg:"메시지",pool:"파트너 풀",cands:"후보함(서치)",eval:"협력사 평가",approve:"가입 승인",projects:"프로젝트 협의",contracts:"계약",work:"투입 관리",settle:"정산",rates:"지역별 단가",refs:"추천인 관리"};
 const PARTNER_VIEWS={home:"내 현황",msg:"메시지",offers:"프로젝트 제안",work:"계약·투입",pay:"정산",profile:"내 정보",refer:"추천하기"};
 function pendingCount(){return Object.keys(S.partners).filter(id=>{const a=S.approvals[id];return !a||a.status==="보류"}).length}
 function replyCount(){return Object.values(S.deals).filter(d=>d.lastPartnerAt&&(!d.lastAdminAt||d.lastPartnerAt>d.lastAdminAt)).length}
@@ -542,21 +542,22 @@ ADMIN_R.pool=function(m){
     if(filters.st&&effStatus(p)!==filters.st)return false;
     if(filters.region&&!arr(p.regions).includes(filters.region))return false;
     if(filters.ap&&a!==filters.ap)return false;
-    if(q&&![p.name,p.company,p.skills,p.phone,p.refName,p.baseRegion].join(" ").toLowerCase().includes(q))return false;return true});
+    if(typeof ppMatch==="function"){if(!ppMatch(p,filters))return false;if(q&&!ppQueryHit(p,q))return false}else if(q&&![p.name,p.company,p.skills,p.phone,p.refName,p.baseRegion].join(" ").toLowerCase().includes(q))return false;return true});
   const order={free:0,m1:1,m2:2,busy:3,later:4};
   ids.sort((a,b)=>(order[effStatus(P[a])]??9)-(order[effStatus(P[b])]??9)||String(P[a].name).localeCompare(P[b].name,"ko"));
   const sel=(name,opts,cur,ph)=>`<select data-f="${name}" aria-label="${ph}"><option value="">${ph}</option>${opts.map(o=>{const [v,l]=Array.isArray(o)?o:[o,o];return `<option value="${esc(v)}" ${cur===v?"selected":""}>${esc(l)}</option>`}).join("")}</select>`;
   m.innerHTML=head("파트너 풀",`등록 ${Object.keys(P).length}명 · 표시 ${ids.length}명`,`<button class="btn" id="addOffline">파트너 직접 등록</button>`)+loadNote(["partners","approvals"])+`
    ${groupTabs()}<div class="panel" style="margin-bottom:12px"><div class="row">
-     <input type="text" id="fq" placeholder="이름·업체·기술·추천인 검색" value="${esc(filters.q)}" style="max-width:260px">
+     <input type="text" id="fq" placeholder="이름·업체·기술·지역 검색 (콘베어=컨베이어 등 동의어 포함)" value="${esc(filters.q)}" style="max-width:260px">
      ${sel("type",filters.group?GROUPS.find(g=>g.k===filters.group).types:TYPES,filters.type,"세부 분야 전체")}${sel("st",STATUS.map(s=>[s.k,s.label]),filters.st,"전체 상태")}${sel("region",REGIONS,filters.region,"전체 지역")}${sel("ap",["승인","대기","보류","반려"],filters.ap,"전체 승인상태")}
-   </div></div>
+   </div>${typeof ppFilterBar==="function"?ppFilterBar(filters):""}</div>
    ${ids.length?poolTable(ids):`<div class="empty"><b>${Object.keys(P).length?"조건에 맞는 파트너가 없습니다":"아직 등록된 파트너가 없습니다"}</b>${Object.keys(P).length?"필터를 바꿔 보세요.":"파트너에게 이 페이지 링크와 추천코드를 보내 가입을 요청하거나, '파트너 직접 등록'으로 기존 명단을 옮겨 오세요."}</div>`}`;
   const fq=$("#fq");fq.oninput=()=>{filters.q=fq.value;clearTimeout(fq._t);fq._t=setTimeout(()=>{ADMIN_R.pool(m);const n=$("#fq");n.focus();n.setSelectionRange(n.value.length,n.value.length)},250)};
   m.querySelectorAll("select[data-f]").forEach(s=>s.onchange=()=>{filters[s.dataset.f]=s.value;ADMIN_R.pool(m)});
   m.querySelectorAll("tr[data-id]").forEach(r=>r.onclick=()=>openPartner(r.dataset.id));
   m.querySelectorAll("[data-g]").forEach(b=>b.onclick=()=>{filters.group=b.dataset.g;filters.type="";ADMIN_R.pool(m)});
   $("#addOffline").onclick=()=>{editing=true;renderProfileForm(m,{offline:true})};
+  if(typeof ppBindFilterBar==="function")ppBindFilterBar(m,()=>ADMIN_R.pool(m));
 };
 
 function groupIds(g){return Object.keys(S.partners).filter(id=>arr(S.partners[id].types).some(t=>GROUP_OF[t]===g))}
@@ -569,7 +570,7 @@ function poolTable(ids){
   const P=S.partners;const g=filters.group;
   const labor=g==="build"||g==="elec";
   const regs=labor?REGIONS.filter(r=>ids.some(id=>P[id].regionRates&&P[id].regionRates[r])):[];
-  const nameTd=(id,p)=>`<td><b>${esc(p.name)}</b>${p.offline?' <span class="tag">직접등록</span>':""}${p.test?' <span class="tag">미리보기</span>':""}<div class="small muted">${esc(p.company||p.entity||"")}${p.teamSize>1?` · ${esc(p.teamSize)}명`:""}</div></td>`;
+  const nameTd=(id,p)=>`<td><b>${esc(p.name)}</b>${p.offline?' <span class="tag">직접등록</span>':""}${p.test?' <span class="tag">미리보기</span>':""}<div class="small muted">${esc(p.company||p.entity||"")}${p.teamSize>1?` · ${esc(p.teamSize)}명`:""}</div>${typeof ppBadges==="function"?ppBadges(p):""}</td>`;
   const stTd=p=>`<td>${stPill(effStatus(p))}${p.availableFrom?`<div class="small muted">${esc(p.availableFrom)}~</div>`:""}</td>`;
   const apTd=id=>{const a=S.approvals[id];return `<td>${apPill(a&&a.status)}${a&&a.grade?` <span class="tag">${esc(a.grade)}등급</span>`:""}</td>`};
   const updTd=p=>{const st=daysAgo(p.statusAt)>STALE_DAYS;return `<td class="small ${st?"":"muted"}" ${st?'style="color:var(--warn)"':""}>${esc(fmtDate(p.statusAt))}</td>`};
@@ -651,6 +652,7 @@ function openPartner(id){
     <dt>추천인</dt><dd>${esc(p.refName||"–")} <span class="mono small">${esc(p.refCode||"")}</span><br><span class="small muted">${esc(p.refRelation||"")} ${p.refYears?"· "+esc(p.refYears):""}</span></dd>
     <dt>승인</dt><dd>${a.status?`${esc(a.status)} ${a.grade?esc(a.grade)+"등급":""} · ${esc(fmtDate(a.at))}${a.refCode?` · 추천코드 <span class="mono">${esc(a.refCode)}</span>`:""}`:"승인 대기"}</dd>
    </dl></div>
+   ${typeof ppDetail==="function"?ppDetail(p):""}
    ${Object.keys(rr).length?`<div class="panel"><h2>지역별 희망 일당 (원/일)</h2><div class="tablewrap"><table><tbody>${Object.entries(rr).map(([r,v])=>`<tr><td>${esc(r)}</td><td class="num">${won(v)}</td></tr>`).join("")}</tbody></table></div></div>`:""}
    ${arr(p.careers).length?`<div class="panel"><h2>경력 사항</h2><div class="tablewrap"><table><thead><tr><th>기간</th><th>회사 / 발주처</th><th>프로젝트</th><th>역할</th><th>설비·기술</th></tr></thead><tbody>${arr(p.careers).map(c=>`<tr><td class="mono small" style="white-space:nowrap">${esc(c.from)}~${esc(c.to)}</td><td>${esc(c.org)}</td><td>${esc(c.proj)}</td><td>${esc(c.role)}</td><td class="small">${esc(c.tech)}</td></tr>`).join("")}</tbody></table></div></div>`:""}
    <div class="panel"><h2>동의·안전·정산 <span class="small muted">(관리자만 열람)</span></h2><div id="pdPriv" class="small muted">불러오는 중…</div></div>
@@ -886,11 +888,11 @@ function renderProfileForm(m,opt){
    <fieldset><legend>2. 기본 정보</legend><div class="fs">
      <label class="f"><span>이름 (팀이면 대표자) <b>*</b></span><input type="text" name="name" required value="${esc(p.name||"")}"></label>
      <label class="f"><span>업체명 / 팀명</span><input type="text" name="company" value="${esc(p.company||"")}"></label>
-     <label class="f"><span>구분</span><select name="entity">${["개인","팀","법인"].map(r=>`<option ${p.entity===r?"selected":""}>${r}</option>`).join("")}</select></label>
+     ${typeof ppEntitySelect==="function"?ppEntitySelect(p):`<label class="f"><span>구분</span><select name="entity">${["개인","팀","법인"].map(r=>`<option ${p.entity===r?"selected":""}>${r}</option>`).join("")}</select></label>`}
      <label class="f"><span>인원 수</span><input type="number" min="1" name="teamSize" value="${esc(p.teamSize||1)}"></label>
      <label class="f"><span>휴대폰 <b>*</b></span><input type="tel" name="phone" required value="${esc(p.phone||"")}" placeholder="010-0000-0000"></label>
      <label class="f"><span>이메일</span><input type="email" name="email" value="${esc(p.email||"")}"></label>
-     <label class="f"><span>주 활동 지역</span><select name="baseRegion">${REGIONS.map(r=>`<option ${p.baseRegion===r?"selected":""}>${r}</option>`).join("")}</select></label>
+     ${typeof ppBaseFields==="function"?ppBaseFields(p):`<label class="f"><span>주 활동 지역</span><select name="baseRegion">${REGIONS.map(r=>`<option ${p.baseRegion===r?"selected":""}>${r}</option>`).join("")}</select></label>`}
      <label class="f"><span>경력 (년)</span><input type="number" min="0" name="careerYears" value="${esc(p.careerYears||"")}"></label>
    </div></fieldset>
    <fieldset><legend>3. 전문 분야</legend><div class="stack" style="gap:12px">
@@ -898,11 +900,12 @@ function renderProfileForm(m,opt){
      <label class="f"><span>보유 기술·장비·자격 (예: Siemens S7, 미쓰비시 PLC, 컨베이어/소터 설치, 전기기사)</span><textarea name="skills">${esc(p.skills||"")}</textarea></label>
      <label class="f"><span>주요 수행 이력·자기소개</span><textarea name="intro">${esc(p.intro||"")}</textarea></label>
    </div></fieldset>
+   ${typeof ppProfileFields==="function"?ppProfileFields(p):""}
    <fieldset><legend>4. 투입 가능 상태</legend><div class="stack" style="gap:12px">
      <div class="statuspick" id="stpick">${STATUS.map(s=>`<button type="button" data-k="${s.k}" aria-pressed="${(p.status||"free")===s.k}"><b>${esc(s.label)}</b><small>${esc(s.desc)}</small></button>`).join("")}</div>
      <input type="hidden" name="status" value="${esc(p.status||"free")}">
      <p class="small muted" style="margin:0">투입 가능 시작일을 넣으면 상태가 자동으로 계산됩니다 (오늘 이전: 프리, 31일 이내: -1M, 62일 이내: -2M).</p><div class="fs"><label class="f"><span>투입 가능 시작일 (선택)</span><input type="date" name="availableFrom" value="${esc(p.availableFrom||"")}"></label></div>
-     <div class="f"><span>투입 가능 지역</span><div class="checks">${REGIONS.map(r=>`<label><input type="checkbox" name="regions" value="${r}" ${arr(p.regions).includes(r)?"checked":""}>${r}</label>`).join("")}</div></div>
+     <div class="f"><span>장기 투입 가능 지역</span><div class="checks">${REGIONS.map(r=>`<label><input type="checkbox" name="regions" value="${r}" ${arr(p.regions).includes(r)?"checked":""}>${r}</label>`).join("")}</div></div>
    </div></fieldset>
    <fieldset><legend>5. 희망 단가</legend><div class="stack" style="gap:12px">
      <div class="fs"><label class="f"><span>기본 희망 단가 (원)</span><input type="text" inputmode="numeric" name="desiredRate" value="${esc(p.desiredRate||"")}" placeholder="예: 7000000"></label>
@@ -917,13 +920,13 @@ function renderProfileForm(m,opt){
    ${opt.offline?"":`<fieldset><legend>7. 동의 및 서약 ${isNew||!pv.pledgeAt?"<b style='color:var(--bad)'>*</b>":""}</legend><div class="stack" style="gap:12px">
      <p class="small muted" style="margin:0">개인정보처리자 아세테크 [정식 법인명] · 문의 [담당 부서·연락처] · 처리방침 [주소]. 건강 정보, 정산 계좌, 발주처 제공 동의는 가입 때 받지 않고 프로젝트·계약이 정해진 뒤 따로 받습니다.</p>
      <details class="terms"><summary>[필수] 개인정보 수집·이용 동의 내용 보기</summary><div class="small">
-       <p><b>수집 항목:</b> 성명, 휴대전화번호, 전문분야, 투입 가능 상태, 업체명(업체 신청 시), 추천코드·추천인과의 관계·알고 지낸 기간. 이용 과정에서 계정 식별값, 이용 기록, 1:1 메시지와 프로젝트 협의 내용이 저장됩니다.</p>
+       <p><b>수집 항목:</b> 성명, 휴대전화번호, 전문분야(직무 태그 포함), 참여 형태, 투입 가능 상태(근무 가능 시간대·긴급 출동 가능 여부 포함), 업체명(업체 신청 시), 추천코드·추천인과의 관계·알고 지낸 기간. 이용 과정에서 계정 식별값, 이용 기록, 1:1 메시지와 프로젝트 협의 내용이 저장됩니다.</p>
        <p><b>이용 목적:</b> 가입 신청 및 추천 사실 확인, 계정·등록 관리, 전문분야에 따른 프로젝트 제안 및 연락, 메시지·협의 기록 관리.</p>
        <p><b>보유 기간:</b> 탈퇴 또는 마지막 활동일부터 1년 중 먼저 오는 때까지(마지막 활동일은 승인일·프로필 저장일·프로젝트 회신일 중 가장 늦은 날). 미승인·신청 철회 시 지체 없이 파기합니다. 계약이 체결된 건의 협의 기록은 해당 계약 서류의 보존기간을 따릅니다.</p>
        <p>동의를 거부할 수 있으나, 거부하면 가입 신청을 처리할 수 없습니다.</p></div></details>
      <div class="checks"><label><input type="checkbox" name="cPrivacy" value="1" ${pv.cPrivacy?"checked":""}> [필수] 개인정보 수집·이용에 동의합니다.</label></div>
      <details class="terms"><summary>[선택] 선택 정보 수집·이용 동의 내용 보기</summary><div class="small">
-       <p><b>수집 항목:</b> 이메일, 투입 가능 지역·주 활동 지역, 경력·보유 기술·자기소개, 희망 단가.</p>
+       <p><b>수집 항목:</b> 이메일, 투입 가능 지역·주 활동 지역(시·군)·출동 가능 권역, 경력·보유 기술(PLC 제조사·설비·수행 단계·설계 도구·개발 언어)·자기소개, 희망 단가.</p>
        <p><b>이용 목적:</b> 추가 연락, 프로젝트별 경력·기술·지역 검토 및 단가 협의.</p>
        <p><b>보유 기간:</b> 필수 항목과 같습니다. 동의를 철회하면 법정 보존 대상을 제외하고 지체 없이 파기합니다.</p>
        <p>동의하지 않아도 가입할 수 있습니다. 이 경우 위 2~6번의 선택 항목은 비워 두세요.</p></div></details>
@@ -982,14 +985,15 @@ function renderProfileForm(m,opt){
     if(!o.name||!o.name.trim())errs.push("이름");if(!o.phone||!o.phone.trim())errs.push("휴대폰");if(!arr(o.types).length)errs.push("전문 분야 1개 이상");
     if(!opt.offline){if(!o.cPrivacy)errs.push("개인정보 수집·이용 동의(필수)");if((isNew||!pv.pledgeAt)&&(!o.cPledge||!String(o.signName||"").trim()))errs.push("서약서 확인과 서명")}
     const careersIn=[...carBody.querySelectorAll("tr")].some(tr=>[...tr.querySelectorAll("input")].some(i=>i.value.trim()));
-    const optFilled=(o.email||"").trim()||arr(o.regions).length||(o.careerYears||"").trim()||(o.skills||"").trim()||(o.intro||"").trim()||(o.desiredRate||"").trim()||REGIONS.some(r=>(o["rr_"+r]||"").trim())||careersIn;
-    if(!opt.offline&&optFilled&&!o.cOptional)errs.push("이메일·지역·경력·기술·희망단가를 적으려면 선택 정보 수집·이용 동의");
+    const optFilled=(o.email||"").trim()||arr(o.regions).length||(o.careerYears||"").trim()||(o.skills||"").trim()||(o.intro||"").trim()||(o.desiredRate||"").trim()||REGIONS.some(r=>(o["rr_"+r]||"").trim())||careersIn||(typeof ppOptionalFilled==="function"&&ppOptionalFilled(form));
+    if(!opt.offline&&optFilled&&!o.cOptional)errs.push("이메일·지역(시·군·출동 권역)·경력·기술(PLC·설비·설계 도구 포함)·희망단가를 적으려면 선택 정보 수집·이용 동의");
     if(errs.length){$("#formErr").innerHTML=`<div class="note bad">다음 항목을 확인해 주세요: ${esc(errs.join(", "))}</div>`;return}
     const regionRates={};REGIONS.forEach(r=>{const v=num(o["rr_"+r]);if(v)regionRates[r]=v});
     const now=Date.now();
-    const data={name:o.name.trim(),company:o.company||"",entity:o.entity,teamSize:Number(o.teamSize)||1,phone:o.phone.trim(),email:o.email||"",baseRegion:o.baseRegion,careerYears:o.careerYears||"",types:arr(o.types),skills:o.skills||"",intro:o.intro||"",
+    const data={name:o.name.trim(),company:o.company||"",entity:o.entity,teamSize:Number(o.teamSize)||1,phone:o.phone.trim(),email:o.email||"",baseRegion:o.baseRegion||p.baseRegion||"",careerYears:o.careerYears||"",types:arr(o.types),skills:o.skills||"",intro:o.intro||"",
       status:o.status||"free",availableFrom:o.availableFrom||"",regions:arr(o.regions),desiredRate:num(o.desiredRate),rateUnit:o.rateUnit,regionRates,
       refCode:refOk?refOk.code:(opt.offline?"":(p.refCode||"")),refName:refOk?refOk.name:(o.refNameManual||p.refName||""),refKind:refOk?refOk.kind:(p.refKind||""),refUid:refOk?refOk.uid:(p.refUid||""),refRelation:o.refRelation||"",refYears:o.refYears||"",refProject:o.refProject||"",updatedAt:now};
+    if(typeof ppProfileData==="function")Object.assign(data,ppProfileData(form));
     data.careers=[...carBody.querySelectorAll("tr")].map(tr=>{const c={};tr.querySelectorAll("input").forEach(i=>c[i.dataset.k]=i.value.trim());return c}).filter(c=>c.org||c.proj||c.role);
     const priv=Object.assign({},pv,{cPrivacy:opt.offline?!!pv.cPrivacy:!!o.cPrivacy,cOptional:opt.offline?(pv.cOptional!==undefined?!!pv.cOptional:true):!!o.cOptional,cAseon:opt.offline?!!pv.cAseon:!!o.cAseon,signName:opt.offline?(pv.signName||""):(o.signName||"").trim(),pledgeAt:pv.pledgeAt||(o.cPledge?now:null),pledgeVer:"2026-12-03 v2",consentAt:pv.consentAt||now,consentVer:"2026-12-03 v2",updatedAt:now});
     if(!opt.offline&&pv.cPrivacy&&pv.consentVer!=="2026-12-03 v2")priv.consentAt=now;
@@ -1493,6 +1497,7 @@ const ICONS={
  pay:'<rect x="2" y="5" width="20" height="14" rx="2"/><path d="M2 10h20M6 15h4"/>',
  profile:'<path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/>',
  eval:'<path d="M12 2l3.09 6.26L22 9.27l-5 4.87 1.18 6.88L12 17.77l-6.18 3.25L7 14.14 2 9.27l6.91-1.01z"/>',
+ cands:'<circle cx="11" cy="11" r="7"/><path d="m21 21-4.3-4.3"/><path d="M11 8v6M8 11h6"/>',
  refer:'<path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M19 8v6M22 11h-6"/>'
 };
 function icon(k){return `<svg class="ic" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICONS[k]||ICONS.dash}</svg>`}
@@ -1508,6 +1513,7 @@ function closeDrawer(){stopDrawerSubs();$("#drawerRoot").innerHTML=""}
 document.addEventListener("keydown",e=>{if(e.key==="Escape"&&$("#drawerRoot").innerHTML)closeDrawer()});
 </script>
 <script src="settlement.js"></script>
+<script src="pool-plus.js"></script>
 <script src="staffing-offers.js"></script>
 <script src="staffing.js"></script>
 <script src="eval.js"></script>
