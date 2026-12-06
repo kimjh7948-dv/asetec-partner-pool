@@ -130,12 +130,9 @@ function openStaffingOffer(partnerId,offerId,returnToProject){
     }else if(admin&&state==="held"){
       controls='<div class="row">'+button("confirm","투입 확정")+button("release","가예약 해제","ghost")+'</div>';
     }else if(admin&&state==="confirmed"){
-      if(Object.values(S.contracts).some(c=>c.dealOid===offerId)){
-        actions.innerHTML='<p class="note info small">이 배정의 계약이 계약 메뉴에 등록되어 있습니다.</p>';
-      }else{
-        actions.innerHTML='<button class="btn ghost" type="button">계약 초안 만들기</button>';
-        actions.querySelector("button").onclick=()=>offerContractDraft(partnerId,offerId,item);
-      }
+      const linked=Object.entries(S.contracts).find(([,c])=>c.dealOid===offerId);
+      actions.innerHTML='<button class="btn ghost" type="button">'+(linked?"연결된 계약 보기":"계약 초안 만들기")+'</button>';
+      actions.querySelector("button").onclick=()=>linked?contractForm(linked[0]):offerContractDraft(partnerId,offerId,item);
       return;
     }
     actions.innerHTML=controls?'<form class="panel stack"><p class="small staffing-error" role="alert" hidden></p>'+controls+'</form>':"";

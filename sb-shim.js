@@ -101,7 +101,14 @@
     if(data.messagePath) ping(data.messagePath);
     return data;
   }
-  const db = {doc: docRef, collection: p => collRef(p), staffingAction};
+  async function settlementAction(action,payload){
+    const {data,error}=await sb.rpc("pp_settlement_action",{p_action:action,p_data:payload});
+    if(error)throw fail(error);
+    if(action==="confirm")data.forEach(row=>ping("settlements/"+row.id));
+    else if(data.path)ping(data.path);
+    return data;
+  }
+  const db = {doc: docRef, collection: p => collRef(p), staffingAction, settlementAction};
   const user = {id: async () => ME && ME.id, canEdit: async () => ADMIN, staff: async () => STAFF, email: () => ME && ME.email};
   const downloads = {save: async ({filename, data, mimeType}) => {
     const blob = new Blob(["﻿" + data], {type: mimeType || "text/csv;charset=utf-8"});
