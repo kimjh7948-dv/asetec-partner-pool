@@ -37,6 +37,7 @@ function staffingSendForm(editor,projectId,requestId,request,partnerId,onClose,o
   editor.innerHTML=`<form class="stack staffing-form">
     <h3>${esc(partner.name)}에게 제안 보내기</h3>
     <p class="small muted">${esc(request.role)} · ${esc(request.region)} · ${esc(request.start)} ~ ${esc(request.end)}</p>
+    <p class="small muted">회신 기한은 제안 후 24시간입니다.</p>
     <div class="fs">
       <label class="f"><span>제안 인원</span><input type="number" name="heads" min="1" max="${esc(maxHeads)}" required value="${esc(maxHeads)}"></label>
       <label class="f"><span>제안 단가 (${esc(request.unit)})</span><input type="number" name="price" min="1" max="9999999999" required value="${esc(suggested||"")}"></label>
@@ -94,6 +95,7 @@ function openStaffingOffer(partnerId,offerId,returnToProject,backLabel="역할 �
       return;
     }
     const state=staffingState(item);
+    const deadline=state==="offered"?staffingReplyDeadline(item):0;
     const party=admin?(item.partnerName||S.partners[partnerId]?.name||"파트너"):"아세테크";
     drawer.closest(".drawer").querySelector("header h3").textContent=item.projectTitle||"투입 제안";
     details.innerHTML=`<div class="panel">
@@ -107,7 +109,8 @@ function openStaffingOffer(partnerId,offerId,returnToProject,backLabel="역할 �
         <dt>제안 단가</dt><dd>${won(item.adminPrice)} ${esc(item.unit)}</dd>
         ${item.partnerPrice?'<dt>회신 단가</dt><dd>'+won(item.partnerPrice)+" "+esc(item.unit)+'</dd>':""}
         ${item.agreedPrice?'<dt>합의 단가</dt><dd><b>'+won(item.agreedPrice)+" "+esc(item.unit)+'</b></dd>':""}
-        ${state==="held"?'<dt>가예약 만료</dt><dd>'+esc(staffingTime(item.heldUntil))+' (한국 시간)</dd>':""}
+        ${deadline?'<dt>회신 기한</dt><dd>'+esc(staffingTime(deadline))+' (한국 시간)</dd>':""}
+        ${item.staffingState==="held"?'<dt>가예약 만료</dt><dd>'+esc(staffingTime(item.heldUntil))+' (한국 시간)</dd>':""}
         ${state==="confirmed"?'<dt>확정 시각</dt><dd>'+esc(staffingTime(item.confirmedAt))+' (한국 시간)</dd>':""}
       </dl>
     </div>`;
