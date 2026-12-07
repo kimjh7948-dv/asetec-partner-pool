@@ -208,26 +208,32 @@ function ppWatchTax(){if(S.loaded&&S.loaded.taxonomy!==undefined)return;watchDoc
 const PP_CHANNELS=[
   {k:"공식 사이트",platform:false},{k:"협회·공공 DB",platform:false},{k:"현장·지인 추천",platform:false},{k:"고용24·구인 공고",platform:false},
   {k:"실픽",platform:true},{k:"가다 팀즈",platform:true},{k:"위시켓",platform:true},{k:"원티드긱스",platform:true},{k:"이랜서",platform:true},
-  {k:"탤런트뱅크",platform:true},{k:"크몽",platform:true},{k:"숨고",platform:true},{k:"데브기어",platform:false},{k:"기타",platform:false}
+  {k:"탤런트뱅크",platform:true},{k:"크몽",platform:true},{k:"숨고",platform:true},{k:"건설워커",platform:true},{k:"FA-PRO",platform:true},{k:"기술온",platform:true},{k:"프리모아",platform:true},{k:"데브기어",platform:false},{k:"기타",platform:false}
 ];
 /* 플랫폼 계정: settings/channels {joined:{이름:{on,entity,since}}} (관리자 전용) */
 const PP_PLATFORM_INFO={
   "실픽":{url:"https://silpick.com/",use:"PLC·전장·기구조립·설계 개인 (부울경 시범 1순위)",how:"일감(기간·지역·보수) 등록 → 직무·기술 태그·설비 경험·활동 지역으로 인재 확인 → 일감 기준 제안"},
   "위시켓":{url:"https://www.wishket.com/",use:"WCS·WMS·PLC 통신 등 S/W 개발 (외주·기간제)",how:"프로젝트 등록(범위·기간·예산) → 지원 파트너 포트폴리오 비교 → 미팅 후 플랫폼 안에서 계약"},
   "탤런트뱅크":{url:"https://www.talentbank.co.kr/",use:"물류 운영·자동화 컨설턴트, 기간제 PM (1회 자문 포함)",how:"의뢰 등록(과제·기간·형태) → 매니저가 전문가 추천 → 인터뷰 후 플랫폼 계약"},
+  "건설워커":{url:"https://www.cworker.com/",use:"설치 반장·기계설비 시공 기능인, 현장 관리자 (부울경 현장 공고)",how:"채용 공고 등록(현장 지역·기간·일당·자격) → 지원자 확인 → 이력서 열람·면접. 인재 검색이 유료일 수 있으니 공고부터"},
+  "FA-PRO":{url:"",use:"공장자동화(FA) 엔지니어: PLC·전장·셋업",how:"사이트 주소와 이용 방식이 공개 자료로 확인되지 않았습니다. 카드에 주소를 넣어 두세요"},
+  "기술온":{url:"",use:"현장 기술자 매칭 (용도 확인 필요)",how:"사이트 주소와 이용 방식이 공개 자료로 확인되지 않았습니다. 카드에 주소를 넣어 두세요"},
+  "프리모아":{url:"https://www.freemoa.net/",use:"S/W 외주 개발 (WCS·WMS 연동, 모니터링 화면)",how:"프로젝트 등록(범위·기간·예산) → 지원자 견적·포트폴리오 비교 → 플랫폼 안에서 계약. 위시켓과 같은 과업을 동시에 올려 견적 비교"},
   "가다 팀즈":{url:"",use:"시공 인력·팀",how:""},"원티드긱스":{url:"https://www.wanted.co.kr/gigs",use:"IT·기획 프리랜서",how:""},
   "이랜서":{url:"https://www.elancer.co.kr/",use:"IT 프리랜서",how:""},"크몽":{url:"https://kmong.com/",use:"도면·소규모 외주",how:""},"숨고":{url:"https://soomgo.com/",use:"지역 소규모 시공",how:""}
 };
-const PP_PLATFORM_DEFAULT_ON=["실픽","위시켓","탤런트뱅크"];
-function ppJoined(){const j=(S.chanCfg&&S.chanCfg.joined)||null;if(!j)return Object.fromEntries(PP_PLATFORM_DEFAULT_ON.map(k=>[k,{on:true,entity:"",since:"2026-12-07"}]));return j}
+/* 사용자가 가입했다고 알려준 곳: 저장된 값이 없으면 가입으로 표시 */
+const PP_PLATFORM_DEFAULT_ON=["실픽","위시켓","탤런트뱅크","건설워커","FA-PRO","기술온","프리모아"];
+function ppJoined(){const j=Object.assign({},(S.chanCfg&&S.chanCfg.joined)||{});PP_PLATFORM_DEFAULT_ON.forEach(k=>{if(!j[k])j[k]={on:true,entity:"",since:"2026-12-07"}});return j}
 function ppPlatformPanel(){
   const J=ppJoined(),C=S.cands||{};
   const plats=PP_CHANNELS.filter(c=>c.platform).map(c=>c.k);
   const on=plats.filter(k=>J[k]&&J[k].on),off=plats.filter(k=>!(J[k]&&J[k].on));
   const ents=[["","계정 주체 미확인"],["아세테크","아세테크"],["아세온","아세온"],["개인(이사)","개인 명의"]];
-  const card=k=>{const i=PP_PLATFORM_INFO[k]||{},j=J[k]||{};const n=Object.values(C).filter(c=>c.channel===k&&c.status!=="제외").length;
+  const card=k=>{const i=Object.assign({},PP_PLATFORM_INFO[k]||{}),j=J[k]||{};if(j.url)i.url=j.url;const n=Object.values(C).filter(c=>c.channel===k&&c.status!=="제외").length;
     return `<div class="pp-plat"><div class="row" style="justify-content:space-between"><b>${esc(k)}</b>${i.url?`<a class="btn ghost sm" href="${esc(i.url)}" target="_blank" rel="noopener">열기 ↗</a>`:""}</div>
     <div class="small">${esc(i.use||"")}</div>${i.how?`<div class="small muted" style="margin-top:4px">${esc(i.how)}</div>`:""}
+    ${!i.url&&isAdmin?`<div class="row" style="margin-top:6px;gap:6px"><input type="url" data-plat-url-in="${esc(k)}" placeholder="https:// 사이트 주소" style="max-width:220px"><button type="button" class="btn ghost sm" data-plat-url="${esc(k)}">주소 저장</button></div>`:""}
     <div class="row" style="margin-top:8px;gap:6px">${isAdmin?`<select data-plat-ent="${esc(k)}" aria-label="${esc(k)} 계정 주체" style="max-width:150px">${ents.map(([v,l])=>`<option value="${esc(v)}" ${v===(j.entity||"")?"selected":""}>${esc(l)}</option>`).join("")}</select>`:`<span class="small muted">${esc(j.entity||"계정 주체 미확인")}</span>`}
     <button type="button" class="btn ghost sm" data-plat-filter="${esc(k)}">후보 ${n}</button>${isAdmin?`<button type="button" class="btn ghost sm" data-plat-off="${esc(k)}" title="가입 표시 해제">해제</button>`:""}</div></div>`};
   return `<div class="panel"><h2>가입한 플랫폼 <span class="small muted">(${on.length}곳)</span></h2>
@@ -241,6 +247,7 @@ function ppBindPlatform(m,rerender){
   m.querySelectorAll("[data-plat-filter]").forEach(b=>b.onclick=()=>{pcf.channel=b.dataset.platFilter;rerender()});
   m.querySelectorAll("[data-plat-ent]").forEach(s=>s.onchange=()=>ppSavePlat(s.dataset.platEnt,{entity:s.value}));
   m.querySelectorAll("[data-plat-on]").forEach(b=>b.onclick=()=>ppSavePlat(b.dataset.platOn,{on:true,since:new Date().toISOString().slice(0,10)}));
+  m.querySelectorAll("[data-plat-url]").forEach(b=>b.onclick=()=>{const k=b.dataset.platUrl;const inp=[...m.querySelectorAll("[data-plat-url-in]")].find(x=>x.dataset.platUrlIn===k);const v=(inp&&inp.value||"").trim();if(!/^https?:\/\/[^\s]+\.[^\s]+/.test(v)){toast("http:// 또는 https:// 로 시작하는 주소를 넣어 주세요.");return}ppSavePlat(k,{url:v})});
   m.querySelectorAll("[data-plat-off]").forEach(b=>b.onclick=()=>ppSavePlat(b.dataset.platOff,{on:false}));
 }
 const PP_CH_PLATFORM=Object.fromEntries(PP_CHANNELS.map(c=>[c.k,c.platform]));
