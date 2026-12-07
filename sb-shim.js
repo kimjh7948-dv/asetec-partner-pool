@@ -6,7 +6,7 @@
   const sb = window.supabase.createClient(CFG.url, CFG.key, {auth:{persistSession:true,autoRefreshToken:true}});
   window.ppSupabase = sb;
 
-  let ME = null, ADMIN = false, STAFF = null;
+  let ME = null, ADMIN = false, STAFF = null, VIEWER = false;
   const listeners = new Set();   // {kind:'doc'|'coll', path, order, fire}
   let channel = null, pollT = null;
 
@@ -143,7 +143,7 @@
       <p class="ppsub">시범 운영 중입니다. 이메일로 로그인해 주세요.</p>
       <div class="pptabs"><button data-t="in" class="on">로그인</button><button data-t="up">처음 가입</button></div>
       <form id="ppForm">
-        <label>이메일<input name="email" type="email" required autocomplete="email"></label>
+        <label>이메일 또는 아이디<input name="email" type="text" required autocomplete="username"></label>
         <label>비밀번호<input name="pw" type="password" required minlength="8" autocomplete="current-password"></label>
         <label class="ppup" hidden>비밀번호 확인<input name="pw2" type="password" minlength="8" autocomplete="new-password"></label>
         <label class="ppup" hidden>접속 코드 <small>(아세테크 담당자에게 받은 코드)</small><input name="code" autocomplete="off"></label>
@@ -166,7 +166,7 @@
     });
     f.onsubmit = async e => {
       e.preventDefault(); err.textContent = ""; go.disabled = true;
-      const o = Object.fromEntries(new FormData(f)); const email = String(o.email).trim().toLowerCase();
+      const o = Object.fromEntries(new FormData(f)); let email = String(o.email).trim().toLowerCase(); if(email && !email.includes("@")) email += "@asetec.co.kr"; // 아이디만 넣으면 @asetec.co.kr
       try{
         if(mode === "up"){
           if(o.pw !== o.pw2) throw new Error("비밀번호가 서로 다릅니다.");
@@ -193,6 +193,8 @@
     if(!session){ showGate(); return false }
     ME = session.user;
     try{ const {data} = await sb.rpc("pp_is_admin"); ADMIN = !!data }catch(e){}
+    if(!ADMIN){ try{ const {data} = await sb.rpc("pp_is_viewer"); VIEWER = !!data }catch(e){} }
+    window.PP_VIEWER = VIEWER; // 임원 보기 전용
     try{ const {data, error} = await sb.rpc("pp_staff_me"); if(!error && data) STAFF = data }catch(e){}
     new MutationObserver(addLogout).observe(document.body, {childList:true, subtree:true});
     return true;
