@@ -192,3 +192,19 @@ tr.attention-target{background:var(--ink-soft);outline:2px solid var(--ink);outl
 .pp-plat-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:10px}
 .pp-plat{border:1px solid var(--line);border-radius:10px;padding:12px;background:var(--surface)}
 .pp-plat a.btn{text-decoration:none}
+/* 직무별 채널 지도 · 공고 채널 추천 · 자체 확보 필요 직무 */
+.pp-chmap{margin-top:12px}
+.pp-chtbl th,.pp-chtbl td{vertical-align:top}
+.pp-chtbl tbody th{text-align:left;min-width:150px}
+.pp-chlist{margin:0;padding-left:18px}
+.pp-chlist li{margin:1px 0}
+.pp-own-row{background:var(--bad-soft)}
+.pp-lv{display:inline-block;font-size:11px;font-weight:600;padding:1px 7px;border-radius:999px;margin-top:3px;white-space:nowrap}
+.pp-lv-good{background:var(--ok-soft);color:var(--ok)}
+.pp-lv-warn{background:var(--warn-soft);color:var(--warn)}
+.pp-lv-info{background:var(--info-soft);color:var(--info)}
+.pp-lv-bad{background:var(--bad-soft);color:var(--bad)}
+.pp-chrec-box{border:1px solid var(--line);border-radius:10px;padding:10px 12px;margin-top:8px;background:var(--surface)}
+.pp-chrec-box ul{margin:6px 0 0;padding-left:18px}
+.pp-chrec-box li{margin:3px 0;font-size:13px}
+.pp-zero{color:var(--bad);font-weight:700}

@@ -239,6 +239,7 @@ function ppPlatformPanel(){
   return `<div class="panel"><h2>가입한 플랫폼 <span class="small muted">(${on.length}곳)</span></h2>
    <div class="pp-plat-grid">${on.map(card).join("")||'<p class="small muted">아직 표시된 플랫폼이 없습니다.</p>'}</div>
    ${off.length&&isAdmin?`<div class="row" style="margin-top:10px"><span class="small muted">가입하면 표시:</span>${off.map(k=>`<button type="button" class="btn ghost sm" data-plat-on="${esc(k)}">+ ${esc(k)}</button>`).join("")}</div>`:""}
+   ${typeof ppChannelMapHTML==="function"?ppChannelMapHTML():""}
    <p class="small muted" style="margin:10px 0 0">플랫폼에서 찾은 후보는 후보 추가 때 출처를 그 플랫폼으로 고르세요. 의뢰·계약·결제는 플랫폼 안에서만 하고, 우리 풀 가입 권유나 거래 전 연락처 교환은 하지 않습니다.</p></div>`;
 }
 async function ppSavePlat(k,patch){const J=JSON.parse(JSON.stringify(ppJoined()));J[k]=Object.assign({on:true,entity:"",since:new Date().toISOString().slice(0,10)},J[k]||{},patch);
@@ -452,9 +453,11 @@ function ppReqFields(r){ppSync();
       <div class="fgroup"><span>PLC 제조사</span>${ppChecks("plc",PP_PLC,ppCanon(r.plc))}</div>
       <div class="fgroup"><span>필요 시간대</span>${ppChecks("shifts",["야간","휴일"],r.shifts)}</div>
       <div class="checks"><label><input type="checkbox" name="urgent" value="1" ${r.urgent?"checked":""}> 긴급(당일·익일 출동 필요)</label></div>
-     </div></details>`;
+     </div></details>
+   <div class="pp-chrec" aria-live="polite"></div>`;
 }
 function ppBindReqFields(form){
+  if(typeof ppBindChannelRec==="function")ppBindChannelRec(form);
   const sel=form.elements.kind;if(!sel)return;
   const sync=()=>form.querySelectorAll(".pp-kind").forEach(x=>x.hidden=x.dataset.kind!==sel.value);
   sel.onchange=()=>{sync();if(sel.value&&form.elements.type&&!form.elements.type.value&&TYPES.includes("컨설턴트"))form.elements.type.value=sel.value==="pm"?"PM(프로젝트 관리)":"컨설턴트";

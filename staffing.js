@@ -151,7 +151,7 @@
       <div class="staffing-requests"><p class="small muted" role="status">투입 요청을 불러오는 중입니다.</p></div>
       <section class="staffing-comparison" aria-label="후보 비교" hidden>
         <div class="staffing-comparison-title">
-          <div><h3>후보 비교</h3><p class="small muted staffing-conditions"></p></div>
+          <div><h3>후보 비교</h3><p class="small muted staffing-conditions"></p><div class="staffing-chrec"></div></div>
           <label class="f staffing-filter" for="staffingFit"><span>비교 결과</span><select id="staffingFit" aria-label="비교 결과">${options(Object.values(FIT).map(f=>f.label),"","전체")}</select></label>
         </div>
         <div class="staffing-offer-list"></div>
@@ -201,6 +201,8 @@
       conditionSummary.textContent = [request.kind&&typeof ppReqKindLabel==="function"?ppReqKindLabel(request.kind):"",request.type,request.region,period(request),request.heads+"명",
         request.budget?won(request.budget)+" "+request.unit+" 이하":"",
         arr(request.works).join(", "),arr(request.plc).join(", "),arr(request.shifts).length?arr(request.shifts).join("·")+" 포함":"",request.urgent?"긴급":""].filter(Boolean).join(" · ");
+      const chrec = host.querySelector(".staffing-chrec");
+      if(chrec&&typeof ppChannelRecHTML==="function"){const h=ppChannelRecHTML(request,true);if(chrec.innerHTML!==h)chrec.innerHTML=h}
       const projectStatus = (S.projects[projectId]||project).status;
       const canSend = isAdmin&&S.loaded.staffingOffers===true&&!["완료","취소"].includes(projectStatus)&&calendarDay(request.end)>=seoulToday();
       const html = candidateTable(request,key,offers,canSend);
