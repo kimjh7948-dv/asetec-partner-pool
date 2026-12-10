@@ -20,7 +20,16 @@
     if(order){ const f = order.field, d = order.dir === "desc" ? -1 : 1; docs.sort((a,b)=>{const x=a.data()[f], y=b.data()[f]; return (x>y?1:x<y?-1:0)*d}) }
     return {docs, empty:!docs.length, size:docs.length, metadata:{fromCache:false}, forEach:fn=>docs.forEach(fn)};
   }
+  /* 보기 전용 계정: 파트너·후보는 연락처를 가린 RPC로만 읽음 (개인정보는 관리자만) */
+  const MASKED = ["partners","cands"];
+  const viewerMasked = p => VIEWER && !ADMIN && MASKED.includes(p.split("/")[0]);
+  async function viewerRead(coll, path){
+    const {data, error} = await sb.rpc("pp_viewer_read", {p_coll:coll, p_path:path});
+    if(error) throw fail(error);
+    return data || [];
+  }
   async function readDoc(path){
+    if(viewerMasked(path)){ const r = await viewerRead(null, path); return r[0] || null }
     if(!ADMIN && path.startsWith("refcodes/")){
       const {data, error} = await sb.rpc("pp_refcode", {p_code:idOf(path)});
       if(error) throw fail(error);
@@ -31,6 +40,7 @@
     return data;
   }
   async function readColl(path){
+    if(viewerMasked(path)) return viewerRead(path, null);
     const out = []; let from = 0;
     for(;;){
       const {data, error} = await sb.from("docs").select("path,data").eq("coll", path).range(from, from + 999);
