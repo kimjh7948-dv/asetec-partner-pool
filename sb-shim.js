@@ -276,10 +276,31 @@
     };
   }
   function addLogout(){
-    const f = document.getElementById("sidefoot"); if(!f || f.querySelector(".pplogout")) return;
+    const f = document.getElementById("sidefoot"); if(!f) return; addWho(f); if(f.querySelector(".pplogout")) return;
     const b = document.createElement("button"); b.className = "btn ghost sm pplogout"; b.type = "button"; b.textContent = "로그아웃";
     b.onclick = async () => { await sb.auth.signOut(); location.reload() };
     f.appendChild(b);
+  }
+  /* 사이드바 아래: 누가 로그인했는지 이름 + 아이디로 표시 */
+  function myName(){
+    const m = (ME && ME.user_metadata) || {};
+    let n = m.name || m.display_name || m.full_name || "";
+    if(!n){ try{ if(typeof S !== "undefined" && S.me && S.me.name) n = S.me.name }catch(e){} }
+    return String(n);
+  }
+  function addWho(f){
+    if(!ME) return;
+    const had = f.querySelector(".ppwho");
+    if(had){ if(!had.dataset.named){ const n = myName(); if(n){ had.dataset.named = "1"; had.querySelector("b").textContent = n; had.querySelector("small").textContent = had.dataset.id; had.querySelector(".ppwho-i").textContent = n.slice(0,1) } } return }
+    const email = String(ME.email || "");
+    const id = /@asetec\.co\.kr$/i.test(email) ? email.split("@")[0] : email;
+    const w = document.createElement("div"); w.className = "ppwho";
+    w.title = email;
+    const n = myName(); w.dataset.id = id; if(n) w.dataset.named = "1";
+    w.innerHTML = `<span class="ppwho-i" aria-hidden="true">${(n || id).slice(0,1).toUpperCase().replace(/[<>&"]/g,"")}</span><span class="ppwho-t"><b></b><small></small></span>`;
+    w.querySelector("b").textContent = n || id;
+    w.querySelector("small").textContent = n ? id : "로그인 중";
+    f.insertBefore(w, f.firstChild);
   }
 
   /* window.claude 호환 객체: 로그인되어야 db를 돌려줌 */
@@ -334,6 +355,8 @@
     window.PP_VIEWER = VIEWER; // 임원 보기 전용
     try{ const {data, error} = await sb.rpc("pp_staff_me"); if(!error && data) STAFF = data }catch(e){}
     new MutationObserver(addLogout).observe(document.body, {childList:true, subtree:true});
+    // 저장된 세션에는 이름이 없을 수 있어 최신 계정 정보로 한 번 갱신
+    if(!myName()) sb.auth.getUser().then(r => { if(r && r.data && r.data.user){ ME = Object.assign({}, ME, {user_metadata: r.data.user.user_metadata || {}}); addLogout() } }).catch(()=>{});
     return true;
   })();
   window.claude = {use: async name => {

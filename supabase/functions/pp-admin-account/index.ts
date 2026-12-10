@@ -53,7 +53,8 @@ Deno.serve(async (req) => {
     const email = toEmail(id);
     if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) return { email, ok: false, error: "아이디(또는 이메일) 형식 오류" };
     await admin.from("pending_signup").upsert({ email, created_at: new Date().toISOString() });
-    const { error } = await admin.auth.admin.createUser({ email, password: pw, email_confirm: true, app_metadata: { pp_created_by: myEmail, pp_must_change: mustChange } });
+    const { error } = await admin.auth.admin.createUser({ email, password: pw, email_confirm: true, app_metadata: { pp_created_by: myEmail, pp_must_change: mustChange },
+      user_metadata: name ? { name, display_name: name, full_name: name } : {} });
     if (error) return { email, ok: false, error: /already|registered|exists/i.test(error.message) ? "이미 있는 아이디" : error.message };
     await setRole(email, role, name);
     return { email, ok: true };
@@ -79,7 +80,7 @@ Deno.serve(async (req) => {
       const must = !!(u.app_metadata as any)?.pp_must_change;
       const e = (u.email || "").toLowerCase(); const st = S.get(e);
       const role = A.has(e) ? "admin" : V.has(e) ? "viewer" : st ? (st.role === "eval" ? "eval" : "view") : "partner";
-      return { email: e, role, name: st?.name || V.get(e) || "", created: u.created_at, last: u.last_sign_in_at, must };
+      return { email: e, role, name: (u.user_metadata as any)?.name || st?.name || V.get(e) || "", created: u.created_at, last: u.last_sign_in_at, must };
     });
     return json({ users, me: myEmail });
   }
