@@ -21,13 +21,25 @@
     `<div class="panel stack"><h2>새 계정 만들기</h2>
       <form id="acNew" class="stack" autocomplete="off">
         <div class="grid2" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:10px">
-          <label class="f"><span>아이디</span><input name="id" required placeholder="예: hong (→ hong@asetec.co.kr)"></label>
+          <label class="f"><span>아이디 (회사 메일)</span><input name="id" required placeholder="예: hong@asetec.co.kr"></label>
           <label class="f"><span>이름</span><input name="name" placeholder="예: 홍길동"></label>
-          <label class="f"><span>비밀번호 (8자 이상)</span><input name="password" type="text" minlength="8" required autocomplete="new-password"></label>
+          <label class="f"><span>비밀번호 (8자 이상)</span><input name="password" type="text" minlength="8" required autocomplete="new-password" value="asetec0000"></label>
           <label class="f"><span>권한</span>${roleSelect("role","viewer")}</label>
         </div>
+        <label class="small"><input type="checkbox" name="mc" checked> 첫 로그인 때 새 비밀번호를 정하게 하기</label>
         <div class="row"><button class="btn" type="submit">계정 만들기</button><span id="acMsg" class="small" role="status"></span></div>
-        <p class="small muted" style="margin:0">아이디만 넣으면 뒤에 @asetec.co.kr이 붙습니다. 직원은 로그인 화면에서 아이디와 비밀번호로 바로 들어오고, 들어온 뒤 '내 계정 설정'에서 비밀번호를 바꿀 수 있습니다.</p>
+        <p class="small muted" style="margin:0">회사 메일 주소가 로그인 아이디가 됩니다(@ 없이 넣으면 @asetec.co.kr이 붙습니다). 초기 비밀번호는 asetec0000이 기본이고, 직원은 첫 로그인 때 본인 비밀번호로 바꿔야 업무 화면이 열립니다.</p>
+      </form></div>
+     <div class="panel stack"><h2>여러 명 한 번에 만들기</h2>
+      <form id="acBulk" class="stack" autocomplete="off">
+        <label class="f"><span>한 줄에 한 명: 회사메일, 이름 (이름은 생략 가능)</span><textarea name="lines" rows="6" placeholder="hong@asetec.co.kr, 홍길동&#10;kim@asetec.co.kr, 김철수"></textarea></label>
+        <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:10px">
+          <label class="f"><span>초기 비밀번호</span><input name="password" type="text" minlength="8" required value="asetec0000"></label>
+          <label class="f"><span>권한 (모두 같게)</span>${roleSelect("role","viewer")}</label>
+        </div>
+        <label class="small"><input type="checkbox" name="mc" checked> 첫 로그인 때 새 비밀번호를 정하게 하기</label>
+        <div class="row"><button class="btn" type="submit">한 번에 만들기</button><span id="acBulkMsg" class="small" role="status"></span></div>
+        <div id="acBulkRes"></div>
       </form></div>
      <div class="panel stack"><div class="row" style="justify-content:space-between"><h2 style="margin:0">계정 목록</h2>
        <label class="small"><input type="checkbox" id="acShowP"${showPartners?" checked":""}> 파트너 계정도 보기</label></div>
@@ -35,7 +47,19 @@
     const f=$("#acNew");
     f.onsubmit=async e=>{
       e.preventDefault();const o=Object.fromEntries(new FormData(f));const msg=$("#acMsg");msg.textContent="만드는 중…";
-      try{const r=await call(Object.assign({action:"create"},o));msg.textContent="";toast(`계정을 만들었습니다: ${short(r.email)}`);f.reset();f.role.value="viewer";load()}
+      try{const r=await call({action:"create",id:o.id,name:o.name,password:o.password,role:o.role,must_change:!!o.mc});msg.textContent="";toast(`계정을 만들었습니다: ${short(r.email)}`);f.reset();f.role.value="viewer";load()}
+      catch(err){msg.textContent=err.message}
+    };
+    const fb=$("#acBulk");
+    fb.onsubmit=async e=>{
+      e.preventDefault();const o=Object.fromEntries(new FormData(fb));const msg=$("#acBulkMsg");
+      const rows=String(o.lines||"").split(/\r?\n/).map(l=>l.trim()).filter(Boolean).map(l=>{const [id,...n]=l.split(/[,\t]/);return {id:id.trim(),name:n.join(" ").trim()}});
+      if(!rows.length){msg.textContent="한 줄에 한 명씩 넣어 주세요.";return}
+      msg.textContent=`${rows.length}명 만드는 중…`;
+      try{const r=await call({action:"bulk_create",rows,password:o.password,role:o.role,must_change:!!o.mc});
+        const ok=r.results.filter(x=>x.ok).length;msg.textContent=`완료: ${ok}명 생성, ${r.results.length-ok}명 실패`;
+        $("#acBulkRes").innerHTML=r.results.filter(x=>!x.ok).map(x=>`<div class="small" style="color:#c0392b">${esc(x.email)}: ${esc(x.error)}</div>`).join("");
+        if(ok)fb.lines.value=r.results.filter(x=>!x.ok).map(x=>x.email).join("\n");load()}
       catch(err){msg.textContent=err.message}
     };
     $("#acShowP").onchange=e=>{showPartners=e.target.checked;draw()};
@@ -50,7 +74,7 @@
     const list=cache.users.filter(u=>showPartners||u.role!=="partner").sort((a,b)=>a.role.localeCompare(b.role)||a.email.localeCompare(b.email));
     if(!list.length){el.innerHTML=`<p class="muted small">계정이 없습니다.</p>`;return}
     el.innerHTML=`<div class="tablewrap"><table><thead><tr><th>아이디</th><th>이름</th><th>권한</th><th>마지막 로그인</th><th></th></tr></thead><tbody>${list.map(u=>`<tr data-e="${esc(u.email)}">
-      <td>${esc(short(u.email))}</td><td>${esc(u.name||"")}</td>
+      <td>${esc(short(u.email))}${u.must?' <span class="small muted">(첫 로그인 전)</span>':""}</td><td>${esc(u.name||"")}</td>
       <td>${u.email===cache.me?esc(ROLE_LABEL[u.role]):roleSelect("r",u.role)}</td>
       <td class="small">${u.last?esc(new Date(u.last).toLocaleString("ko-KR")):"-"}</td>
       <td class="row" style="gap:6px;flex-wrap:nowrap"><button class="btn ghost sm" data-a="pw">비밀번호 재설정</button>${u.email===cache.me?"":`<button class="btn ghost sm" data-a="del">삭제</button>`}</td></tr>`).join("")}</tbody></table></div>`;
@@ -65,9 +89,10 @@
   function pwForm(email){
     const p=openDrawer("비밀번호 재설정","");
     p.innerHTML=`<form class="panel stack" id="acPw"><p style="margin:0"><b>${esc(short(email))}</b>의 새 비밀번호를 정합니다.</p>
-      <label class="f"><span>새 비밀번호 (8자 이상)</span><input name="password" type="text" minlength="8" required autocomplete="new-password"></label>
+      <label class="f"><span>새 비밀번호 (8자 이상)</span><input name="password" type="text" minlength="8" required autocomplete="new-password" value="asetec0000"></label>
+      <label class="small"><input type="checkbox" name="mc" checked> 다음 로그인 때 새 비밀번호를 정하게 하기</label>
       <div class="row"><button class="btn" type="submit">바꾸기</button></div></form>`;
-    p.querySelector("#acPw").onsubmit=async e=>{e.preventDefault();try{await call({action:"reset_password",email,password:e.target.password.value});toast("비밀번호를 바꿨습니다.");closeDrawer()}catch(err){toast(err.message)}};
+    p.querySelector("#acPw").onsubmit=async e=>{e.preventDefault();try{await call({action:"reset_password",email,password:e.target.password.value,must_change:e.target.mc.checked});toast("비밀번호를 바꿨습니다.");closeDrawer()}catch(err){toast(err.message)}};
   }
   function delForm(email){
     const p=openDrawer("계정 삭제","");

@@ -273,6 +273,35 @@
   }
 
   /* window.claude 호환 객체: 로그인되어야 db를 돌려줌 */
+  /* 관리자가 만든 계정의 첫 로그인: 새 비밀번호를 정해야 업무 화면이 열림 */
+  function showMustChange(email){
+    let g = document.getElementById("ppGate");
+    if(!g){ g = document.createElement("div"); g.id = "ppGate"; document.body.appendChild(g) }
+    g.innerHTML = `<div class="ppgate"><div class="ppbox">
+      <div class="pplogo">ASETEC</div><h2>새 비밀번호 정하기</h2>
+      <p class="ppsub">${String(email).replace(/[<>&"]/g,"")} 계정으로 처음 로그인하셨습니다. 초기 비밀번호 대신 쓸 새 비밀번호를 정해 주세요.</p>
+      <form id="ppForm">
+        <label>새 비밀번호 (8자 이상)<input name="pw" type="password" required minlength="8" autocomplete="new-password"></label>
+        <label>새 비밀번호 확인<input name="pw2" type="password" required minlength="8" autocomplete="new-password"></label>
+        <div id="ppErr" class="pperr" role="alert"></div>
+        <button class="ppgo" type="submit">저장하고 시작하기</button>
+      </form>
+      <p class="ppnote"><a href="#" id="ppOut">다른 계정으로 로그인</a></p>
+    </div></div>`;
+    const f = g.querySelector("#ppForm"), err = g.querySelector("#ppErr"), go = g.querySelector(".ppgo");
+    g.querySelector("#ppOut").onclick = async e => { e.preventDefault(); await sb.auth.signOut(); location.reload() };
+    f.onsubmit = async e => {
+      e.preventDefault(); err.textContent = ""; go.disabled = true;
+      const o = Object.fromEntries(new FormData(f));
+      try{
+        if(o.pw !== o.pw2) throw new Error("비밀번호가 서로 다릅니다.");
+        if(o.pw === "asetec0000") throw new Error("초기 비밀번호와 다른 비밀번호로 정해 주세요.");
+        await invokeGate("pp-admin-account", {action:"self_set_password", password:o.pw}, "비밀번호를 바꾸지 못했습니다.");
+        await sb.auth.refreshSession();
+        location.reload();
+      }catch(x){ err.textContent = x.message; go.disabled = false }
+    };
+  }
   const ready = (async () => {
     const {data:{session}} = await sb.auth.getSession();
     if(!session){ showGate(); return false }
@@ -288,6 +317,7 @@
         return false;
       }
     }
+    if(session.user.app_metadata && session.user.app_metadata.pp_must_change === true){ showMustChange(session.user.email || ""); return false }
     ME = session.user;
     try{ const {data} = await sb.rpc("pp_is_admin"); ADMIN = !!data }catch(e){}
     if(!ADMIN){ try{ const {data,error} = await sb.rpc("pp_is_viewer"); viewerChecked = !error && typeof data === "boolean"; VIEWER = data === true }catch(e){} }
