@@ -329,7 +329,7 @@ input:focus,select:focus,textarea:focus{border-color:var(--ink);box-shadow:0 0 0
 .pptabs button{color:#334!important}.pptabs button.on{color:#fff!important}
 .pplogout{margin-top:6px}
 </style>
-<script src="sb-shim.js"></script>
+<script src="sb-shim.js?v=20261210-partner-form"></script>
 <script>
 "use strict";
 /* ---------- 상수 ---------- */
@@ -584,17 +584,22 @@ ADMIN_R.pool=function(m){
   const order={free:0,m1:1,m2:2,busy:3,later:4};
   ids.sort((a,b)=>(order[effStatus(P[a])]??9)-(order[effStatus(P[b])]??9)||String(P[a].name).localeCompare(P[b].name,"ko"));
   const sel=(name,opts,cur,ph)=>`<select data-f="${name}" aria-label="${ph}"><option value="">${ph}</option>${opts.map(o=>{const [v,l]=Array.isArray(o)?o:[o,o];return `<option value="${esc(v)}" ${cur===v?"selected":""}>${esc(l)}</option>`}).join("")}</select>`;
-  m.innerHTML=head("파트너 풀",`등록 ${Object.keys(P).length}명 · 표시 ${ids.length}명`,`<button class="btn" id="addOffline">파트너 직접 등록</button>`)+loadNote(["partners","approvals"])+`
+  const registrationActions=isAdmin?`<button type="button" class="btn ghost" id="downloadPartnerForm">파트너 양식 다운로드</button><button type="button" class="btn ghost" id="uploadPartnerForm" aria-haspopup="dialog">양식 제출</button><button type="button" class="btn" id="addOffline">파트너 직접 등록</button>`:"";
+  m.innerHTML=head("파트너 풀",`등록 ${Object.keys(P).length}명 · 표시 ${ids.length}명`,registrationActions)+loadNote(["partners","approvals"])+`
    ${groupTabs()}<div class="panel" style="margin-bottom:12px"><div class="row">
      <input type="text" id="fq" placeholder="이름·업체·기술·지역 검색 (콘베어=컨베이어 등 동의어 포함)" value="${esc(filters.q)}" style="max-width:260px">
      ${sel("type",filters.group?GROUPS.find(g=>g.k===filters.group).types:TYPES,filters.type,"세부 분야 전체")}${sel("st",STATUS.map(s=>[s.k,s.label]),filters.st,"전체 상태")}${sel("region",REGIONS,filters.region,"전체 지역")}${sel("ap",["승인","대기","보류","반려"],filters.ap,"전체 승인상태")}
    </div>${typeof ppFilterBar==="function"?ppFilterBar(filters):""}</div>
    ${ids.length?poolTable(ids):`<div class="empty"><b>${Object.keys(P).length?"조건에 맞는 파트너가 없습니다":"아직 등록된 파트너가 없습니다"}</b>${Object.keys(P).length?"필터를 바꿔 보세요.":"파트너에게 이 페이지 링크와 추천코드를 보내 가입을 요청하거나, '파트너 직접 등록'으로 기존 명단을 옮겨 오세요."}</div>`}`;
-  const fq=$("#fq");fq.oninput=()=>{filters.q=fq.value;clearTimeout(fq._t);fq._t=setTimeout(()=>{ADMIN_R.pool(m);const n=$("#fq");n.focus();n.setSelectionRange(n.value.length,n.value.length)},250)};
+  const fq=$("#fq");fq.oninput=()=>{filters.q=fq.value;clearTimeout(fq._t);fq._t=setTimeout(()=>{if(!fq.isConnected||editing)return;ADMIN_R.pool(m);const n=$("#fq");n.focus();n.setSelectionRange(n.value.length,n.value.length)},250)};
   m.querySelectorAll("select[data-f]").forEach(s=>s.onchange=()=>{filters[s.dataset.f]=s.value;ADMIN_R.pool(m)});
   m.querySelectorAll("tr[data-id]").forEach(r=>r.onclick=()=>openPartner(r.dataset.id));
   m.querySelectorAll("[data-g]").forEach(b=>b.onclick=()=>{filters.group=b.dataset.g;filters.type="";ADMIN_R.pool(m)});
-  $("#addOffline").onclick=()=>{editing=true;renderProfileForm(m,{offline:true})};
+  if(isAdmin){
+    $("#downloadPartnerForm").onclick=e=>downloadPartnerForm(e.currentTarget);
+    $("#uploadPartnerForm").onclick=()=>openPartnerFormUpload(m);
+    $("#addOffline").onclick=()=>{editing=true;renderProfileForm(m,{offline:true})};
+  }
   if(typeof ppBindFilterBar==="function")ppBindFilterBar(m,()=>ADMIN_R.pool(m));
 };
 
@@ -916,12 +921,15 @@ ADMIN_R.refs=function(m){
 /* ---------- 프로필 폼 (가입 / 수정 / 관리자 직접등록) ---------- */
 function renderProfileForm(m,opt){
   opt=opt||{};
+  if(opt.offline&&!isAdmin)return;
   const pid=opt.offline?opt.id:uid;
   if(pid&&opt.pv===undefined){m.innerHTML=head("정보 불러오는 중","")+`<div class="empty"><b>잠시만 기다려 주세요</b></div>`;db.doc("private/"+pid).get().then(s=>{opt.pv=s.exists?s.data():null;if(editing)renderProfileForm(m,opt)}).catch(()=>{opt.pv=null;if(editing)renderProfileForm(m,opt)});return}
   const pv=opt.pv||{};const p=opt.data||(opt.offline?{}:(S.me||{}));const isNew=!opt.offline&&!S.me;
   const rr=p.regionRates||{};
-  m.innerHTML=head(opt.offline?(opt.id?"파트너 정보 수정":"파트너 직접 등록"):(isNew?"협력 파트너 회원가입":"내 정보 수정"),
-    opt.offline?"기존에 거래하던 파트너를 등록합니다. 직접 등록한 파트너는 사이트에 로그인하지 않으며 승인 상태로 관리됩니다.":(isNew?"추천인을 통해서만 가입할 수 있습니다. 신청 후 아세테크의 확인과 승인을 거쳐 활동이 시작됩니다.":"변경한 내용은 아세테크 담당자에게 바로 반영됩니다."))+`
+  const title=opt.imported?"파트너 등록 내용 확인":opt.offline?(opt.id?"파트너 정보 수정":"파트너 직접 등록"):(isNew?"협력 파트너 회원가입":"내 정보 수정");
+  const offlineIntro=opt.imported?"엑셀에서 읽어 온 내용을 확인·수정한 뒤 등록하세요. 저장하면 파트너 풀에 승인 상태로 추가됩니다.":"기존에 거래하던 파트너를 등록합니다. 직접 등록한 파트너는 사이트에 로그인하지 않으며 승인 상태로 관리됩니다.";
+  m.innerHTML=head(title,
+    opt.offline?offlineIntro:(isNew?"추천인을 통해서만 가입할 수 있습니다. 신청 후 아세테크의 확인과 승인을 거쳐 활동이 시작됩니다.":"변경한 내용은 아세테크 담당자에게 바로 반영됩니다."))+`
   <form id="prof" class="stack" novalidate>
    <fieldset><legend>1. 추천인 ${opt.offline?"":"<span class='small muted'>(필수)</span>"}</legend><div class="fs">
      <label class="f"><span>추천코드 ${opt.offline?"":"<b>*</b>"}</span><input type="text" name="refCode" id="refCode" value="${esc(p.refCode||"")}" placeholder="예: AS-7K2QD" autocomplete="off" ${!isNew&&!opt.offline?"readonly":""}></label>
@@ -1007,8 +1015,8 @@ function renderProfileForm(m,opt){
      ${pv.pledgeAt?`<p class="small muted" style="margin:0">서약일 ${esc(fmtTime(pv.pledgeAt))}</p>`:""}
      <p class="small muted" style="margin:0">추천인에게 추천 사실을 확인할 수 있으며, 추천인의 연락처는 신청인에게 표시하지 않습니다. 1:1 메시지와 경력란에는 주민등록번호, 계좌 비밀번호, 건강 상세정보, 고객사 비공개 정보를 적지 마십시오.</p>
    </div></fieldset>`}
-   <div id="formErr"></div>
-   <div class="row"><button class="btn accent" type="submit">${opt.offline?"저장":(isNew?"가입 신청":"저장")}</button>${(opt.offline||!isNew)?`<button class="btn ghost" type="button" id="cancelForm">취소</button>`:""}</div>
+   <div id="formErr" role="alert"></div>
+   <div class="row"><button class="btn accent" type="submit">${opt.imported?"파트너 등록":(isNew?"가입 신청":"저장")}</button>${(opt.offline||!isNew)?`<button class="btn ghost" type="button" id="cancelForm">취소</button>`:""}</div>
   </form>`;
   const form=$("#prof");
   const carBody=$("#carBody");
@@ -1025,15 +1033,32 @@ function renderProfileForm(m,opt){
   form.refCode.addEventListener("change",checkRef);form.refCode.addEventListener("blur",checkRef);
   if(p.refCode)checkRef();
   const c=$("#cancelForm");if(c)c.onclick=()=>{editing=false;render()};
-  form.onsubmit=async e=>{e.preventDefault();const o=fd(form);const errs=[];
-    if(o.refCode&&o.refCode.trim()&&!refOk)await checkRef();
+  const newOfflineId=opt.offline&&!opt.id?"off_"+crypto.randomUUID():"";
+  const formErr=form.querySelector("#formErr");
+  const submitButton=form.querySelector("button[type=submit]");
+  form.onsubmit=async e=>{
+    e.preventDefault();
+    if(submitButton.disabled)return;
+    submitButton.disabled=true;
+    if(c)c.disabled=true;
+    formErr.innerHTML="";
+    try{await saveProfile()}catch(err){formErr.innerHTML=`<div class="note bad">${esc(errMsg(err))}</div>`}
+    finally{submitButton.disabled=false;if(c)c.disabled=false}
+  };
+  async function saveProfile(){
+    const o=fd(form);const errs=[];
+    const refCode=o.refCode.trim().toUpperCase();
+    if(refCode&&(opt.imported||!refOk))await checkRef();
+    if(!form.isConnected)return;
+    if(opt.imported&&refCode&&refOk?.code!==refCode)errs.push("유효한 추천코드 또는 코드 없이 추천인 이름 입력");
+    if(opt.imported)errs.push(...partnerFormContactIssues({phone:o.phone.trim(),email:o.email.trim()}));
     if(!opt.offline&&isNew){if(!refOk)errs.push("유효한 추천코드");if(!o.refRelation)errs.push("추천인과의 관계");if(!o.refYears)errs.push("알고 지낸 기간")}
     if(!o.name||!o.name.trim())errs.push("이름");if(!o.phone||!o.phone.trim())errs.push("휴대폰");if(!arr(o.types).length)errs.push("전문 분야 1개 이상");
     if(!opt.offline){if(!o.cPrivacy)errs.push("개인정보 수집·이용 동의(필수)");if((isNew||!pv.pledgeAt)&&(!o.cPledge||!String(o.signName||"").trim()))errs.push("서약서 확인과 서명")}
     const careersIn=[...carBody.querySelectorAll("tr")].some(tr=>[...tr.querySelectorAll("input")].some(i=>i.value.trim()));
     const optFilled=(o.email||"").trim()||arr(o.regions).length||(o.careerYears||"").trim()||(o.skills||"").trim()||(o.intro||"").trim()||(o.desiredRate||"").trim()||REGIONS.some(r=>(o["rr_"+r]||"").trim())||careersIn||(typeof ppOptionalFilled==="function"&&ppOptionalFilled(form));
     if(!opt.offline&&optFilled&&!o.cOptional)errs.push("이메일·지역(시·군·출동 권역)·경력·기술(PLC·설비·설계 도구 포함)·희망단가를 적으려면 선택 정보 수집·이용 동의");
-    if(errs.length){$("#formErr").innerHTML=`<div class="note bad">다음 항목을 확인해 주세요: ${esc(errs.join(", "))}</div>`;return}
+    if(errs.length){formErr.innerHTML=`<div class="note bad">다음 항목을 확인해 주세요: ${esc(errs.join(", "))}</div>`;return}
     const regionRates={};REGIONS.forEach(r=>{const v=num(o["rr_"+r]);if(v)regionRates[r]=v});
     const now=Date.now();
     const data={name:o.name.trim(),company:o.company||"",entity:o.entity,teamSize:Number(o.teamSize)||1,phone:o.phone.trim(),email:o.email||"",baseRegion:o.baseRegion||p.baseRegion||"",careerYears:o.careerYears||"",types:arr(o.types),skills:o.skills||"",intro:o.intro||"",
@@ -1045,19 +1070,31 @@ function renderProfileForm(m,opt){
     if(!opt.offline&&pv.cPrivacy&&pv.consentVer!=="2026-12-03 v2")priv.consentAt=now;
     data.eduDone=!!priv.hEdu;data.cAseon=!!priv.cAseon;
     if(!p.status||p.status!==data.status||p.availableFrom!==data.availableFrom||!p.statusAt)data.statusAt=now;else data.statusAt=p.statusAt;
-    try{
-      if(opt.offline){const id=opt.id||"off_"+now.toString(36)+rid(3);
-        await db.doc("partners/"+id).set(Object.assign({},p,data,{offline:true,createdAt:p.createdAt||now}));
-        await db.doc("private/"+id).set(priv);
-        if(!opt.id)await db.doc("approvals/"+id).set({status:"승인",grade:"",note:"",referrerVerified:true,refCode:"",by:uid,at:now,offline:true});
-        toast("파트너를 저장했습니다.");editing=false;view="pool";render();renderNav();
-      }else{
-        await db.doc("partners/"+uid).set(Object.assign({},S.me||{},data,{createdAt:(S.me&&S.me.createdAt)||now,test:!!isAdmin}));
-        await db.doc("private/"+uid).set(priv);
-        toast(isNew?"가입 신청을 접수했습니다.":"저장했습니다.");editing=false;view="home";render();renderNav();
+    if(opt.offline){
+      if(opt.imported){
+        const phone=partnerPhoneKey(data.phone);
+        const current=await db.collection("partners").get();
+        if(!form.isConnected)return;
+        if(current.docs.some(doc=>doc.id!==newOfflineId&&partnerPhoneKey(doc.data().phone)===phone)){
+          formErr.innerHTML='<div class="note bad">이미 같은 휴대폰 번호로 등록된 파트너가 있습니다. 번호나 기존 등록을 확인해 주세요.</div>';
+          return;
+        }
       }
-    }catch(err){$("#formErr").innerHTML=`<div class="note bad">${esc(errMsg(err))}</div>`}
-  };
+      const partner=Object.assign({},opt.id?p:{},data,{offline:true,createdAt:p.createdAt||now});
+      if(opt.id){
+        await db.doc("partners/"+opt.id).set(partner);
+        await db.doc("private/"+opt.id).set(priv);
+      }else{
+        await db.createOfflinePartner(newOfflineId,partner,priv,{status:"승인",grade:"",note:"",referrerVerified:true,refCode:"",by:uid,at:now,offline:true});
+      }
+      toast("파트너를 저장했습니다.");
+      if(form.isConnected)goView("pool");
+    }else{
+      await db.doc("partners/"+uid).set(Object.assign({},S.me||{},data,{createdAt:(S.me&&S.me.createdAt)||now,test:!!isAdmin}));
+      await db.doc("private/"+uid).set(priv);
+      toast(isNew?"가입 신청을 접수했습니다.":"저장했습니다.");editing=false;view="home";render();renderNav();
+    }
+  }
 }
 
 /* ---------- 파트너 화면 ---------- */
@@ -1565,6 +1602,7 @@ document.addEventListener("keydown",e=>{if(e.key==="Escape"&&$("#drawerRoot").in
 <script src="admin-attention.js"></script>
 <script src="settlement.js"></script>
 <script src="pool-plus.js"></script>
+<script src="partner-form.js"></script>
 <script src="channel-map.js"></script>
 <script src="staffing-offers.js"></script>
 <script src="staffing-alerts.js"></script>
