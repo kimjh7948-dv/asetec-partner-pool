@@ -77,6 +77,15 @@
     if(error) throw fail(error);
     rows.forEach(row => ping(row.path));
   }
+  async function registerPartnerBatch(batchId, rows){
+    const {data, error} = await sb.rpc("pp_register_partner_batch", {p_batch:batchId, p_rows:rows});
+    if(error) throw fail(error);
+    if(data.count){
+      ping("partners/");
+      ping("approvals/");
+    }
+    return data;
+  }
   function watch(kind, path, order, cb, ecb){
     const l = {kind, path, order, busy:false, again:false};
     l.fire = async () => {
@@ -163,7 +172,7 @@
     const {error:updateError} = await sb.auth.updateUser({password:newPassword, current_password:currentPassword});
     if(updateError) throw updateError;
   }
-  const db = {doc: docRef, collection: p => collRef(p), createOfflinePartner, staffingAction, settlementAction, adminAttention, staffingAlerts, staffingAlertContacts, staffingEmailLink};
+  const db = {doc: docRef, collection: p => collRef(p), createOfflinePartner, registerPartnerBatch, staffingAction, settlementAction, adminAttention, staffingAlerts, staffingAlertContacts, staffingEmailLink};
   const user = {id: async () => ME && ME.id, canEdit: async () => ADMIN, staff: async () => STAFF, email: () => ME && ME.email, changePassword,
     canChangePassword: () => !!ME?.email && (ADMIN || (viewerChecked && !VIEWER))};
   const downloads = {save: async ({filename, data, mimeType}) => {
