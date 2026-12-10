@@ -81,3 +81,7 @@
 **사전 배포** 단계에서는 기본 마이그레이션과 `pp-staff-first-login` 함수를 배포하고, 웹 화면의 `staffFirstLogin`을 `false`로 둡니다. 직원 등록 시 첫 로그인 대상을 자동 지정하지 않으며, 기존 로그인·가입 정책을 유지합니다.
 
 **기능 활성화** 단계에서는 Supabase Auth의 회사 메일 발송을 설정하고 **Confirm signup**과 **Magic link** 템플릿에 인증번호 변수 `{{ .Token }}`을 포함합니다. 준비 후 `PP_STAFF_INITIAL_PASSWORD` 서버 시크릿을 설정하고 `supabase/staff-first-login-enable.sql`을 적용합니다. 시험 직원이 회사 메일 인증번호를 받아 개인 비밀번호로 로그인한 뒤 `staffFirstLogin`을 `true`로 바꿉니다.
+
+## 직원 계정 (관리자 → 설정 → 직원 계정)
+
+관리자가 아이디·이름·비밀번호·권한(관리자/보기 전용/평가자/열람자/파트너)을 정해 바로 계정을 만듭니다. 접속 코드나 메일 인증이 필요 없습니다. 아이디만 넣으면 `@asetec.co.kr`이 붙습니다. 같은 화면에서 권한 변경, 비밀번호 재설정, 삭제를 할 수 있습니다. 처리는 Edge Function `pp-admin-account`(호출자가 관리자인지 확인)가 합니다. 외부 파트너 가입은 기존처럼 접속 코드가 필요합니다.
