@@ -268,7 +268,7 @@ input:focus,select:focus,textarea:focus{border-color:var(--ink);box-shadow:0 0 0
   .side{position:sticky;top:0;z-index:30;flex-direction:row;align-items:center;justify-content:space-between;padding-block:10px;padding-top:calc(10px + env(safe-area-inset-top,0px));gap:10px;height:auto}
   .brand span,.navlabel{display:none}
   .brand b{font-size:14px}
-  .side-foot{border:0;padding:0;flex-wrap:nowrap;gap:8px}
+  .side-foot{border:0;padding:0;flex-wrap:wrap;justify-content:flex-end;gap:8px}
   .side-foot .rolechip{display:none}
   .nav{position:fixed;left:0;right:0;bottom:0;z-index:35;flex-direction:row;gap:0;overflow-x:auto;background:var(--surface);border-top:1px solid var(--line);padding:4px max(6px,env(safe-area-inset-right,0px)) calc(4px + env(safe-area-inset-bottom,0px)) max(6px,env(safe-area-inset-left,0px));box-shadow:0 -4px 16px rgba(16,40,64,.08);scrollbar-width:none}
   .nav::-webkit-scrollbar{display:none}
@@ -447,8 +447,10 @@ function renderSideFoot(){
   const f=$("#sidefoot");
   const r=role();
   f.innerHTML=`<span class="rolechip"><i></i>${r==="staff"?(staffRole==="eval"?"아세테크 평가자":"아세테크 열람자 (구매·영업)"):r==="admin"?(isAdmin?"아세테크 관리자":"관리자 화면 둘러보기 (읽기 전용)"):(isAdmin?"파트너 화면 미리보기":"협력 파트너")}</span>`+
-   (isAdmin?`<button class="btn ghost sm" id="togglePreview">${r==="admin"?"파트너 화면 보기":"관리자 화면 보기"}</button>`:"");
+   (isAdmin?`<button class="btn ghost sm" id="togglePreview">${r==="admin"?"파트너 화면 보기":"관리자 화면 보기"}</button>`:"")+
+   (uid?'<button type="button" class="btn ghost sm" id="accountSettings" aria-haspopup="dialog">내 계정 설정</button>':"");
   const b=$("#togglePreview");if(b)b.onclick=()=>{if(isAdmin)preview=!preview;else browse=!browse;view="";start()};
+  const account=$("#accountSettings");if(account)account.onclick=openAccountSettings;
 }
 
 /* ---------- 내비 ---------- */
@@ -1104,9 +1106,8 @@ PARTNER_VIEWS_R.offers=function(m){
 // home 테이블용 _id
 const _origHome=PARTNER_VIEWS_R.home;PARTNER_VIEWS_R.home=function(m){const src=S.myItems;S.myItems=Object.fromEntries(Object.entries(src).map(([k,v])=>[k,Object.assign({_id:k},v)]));try{_origHome(m)}finally{S.myItems=src}};
 PARTNER_VIEWS_R.refer=function(m){
-  const code=S.myAp&&S.myAp.refCode;
-  m.innerHTML=head("추천하기","믿을 수 있는 동료를 추천해 주세요. 아래 코드로 가입 신청하면 추천인으로 내 이름이 표시됩니다.")+`<div class="panel stack">${code?`<div><span class="code" id="myCode">${esc(code)}</span></div><div class="row"><button class="btn sm" id="copyCode">코드 복사</button></div><p class="small muted" style="margin:0">추천한 분의 가입은 아세테크가 추천인(본인)에게 확인한 뒤 승인합니다.</p>`:`<p class="muted" style="margin:0">추천코드가 아직 발급되지 않았습니다. 아세테크 담당자에게 문의해 주세요.</p>`}</div>`;
-  const b=$("#copyCode");if(b)b.onclick=()=>{navigator.clipboard.writeText(code).then(()=>toast("복사했습니다."),()=>{const r=document.createRange();r.selectNodeContents($("#myCode"));const s=getSelection();s.removeAllRanges();s.addRange(r);toast("코드를 선택했습니다. 복사해 주세요.")})};
+  m.innerHTML=head("추천하기","동료에게 본인 추천코드를 알려 주세요.")+'<div class="panel stack" data-own-referral aria-live="polite"></div>';
+  renderOwnReferral(m.querySelector("[data-own-referral]"));
 };
 
 /* ---------- 계약 · 투입 · 정산 ---------- */
@@ -1555,6 +1556,7 @@ function openDrawer(title,subHtml){
 function closeDrawer(){stopDrawerSubs();$("#drawerRoot").innerHTML=""}
 document.addEventListener("keydown",e=>{if(e.key==="Escape"&&$("#drawerRoot").innerHTML)closeDrawer()});
 </script>
+<script src="account-settings.js"></script>
 <script src="admin-attention.js"></script>
 <script src="settlement.js"></script>
 <script src="pool-plus.js"></script>

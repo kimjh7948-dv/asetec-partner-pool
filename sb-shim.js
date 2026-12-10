@@ -6,7 +6,7 @@
   const sb = window.supabase.createClient(CFG.url, CFG.key, {auth:{persistSession:true,autoRefreshToken:true}});
   window.ppSupabase = sb;
 
-  let ME = null, ADMIN = false, STAFF = null, VIEWER = false;
+  let ME = null, ADMIN = false, STAFF = null, VIEWER = false, viewerChecked = false;
   const listeners = new Set();   // {kind:'doc'|'coll', path, order, fire}
   let channel = null, pollT = null;
 
@@ -128,8 +128,22 @@
     if(error)throw fail(error);
     return data;
   }
+  async function changePassword(currentPassword, newPassword){
+    if(!ME?.email || (!ADMIN && (!viewerChecked || VIEWER))) throw {code:"account_read_only"};
+    const {data:{session}, error:sessionError} = await sb.auth.getSession();
+    if(sessionError || session?.user?.id !== ME.id) throw {code:"session_expired"};
+
+    // Verify the old password even if the project's current-password setting is disabled.
+    const {data, error} = await sb.auth.signInWithPassword({email:ME.email, password:currentPassword});
+    if(error) throw error;
+    if(data.user?.id !== ME.id) throw {code:"session_expired"};
+
+    const {error:updateError} = await sb.auth.updateUser({password:newPassword, current_password:currentPassword});
+    if(updateError) throw updateError;
+  }
   const db = {doc: docRef, collection: p => collRef(p), staffingAction, settlementAction, adminAttention, staffingAlerts, staffingAlertContacts, staffingEmailLink};
-  const user = {id: async () => ME && ME.id, canEdit: async () => ADMIN, staff: async () => STAFF, email: () => ME && ME.email};
+  const user = {id: async () => ME && ME.id, canEdit: async () => ADMIN, staff: async () => STAFF, email: () => ME && ME.email, changePassword,
+    canChangePassword: () => !!ME?.email && (ADMIN || (viewerChecked && !VIEWER))};
   const downloads = {save: async ({filename, data, mimeType}) => {
     const blob = new Blob(["﻿" + data], {type: mimeType || "text/csv;charset=utf-8"});
     const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = filename; document.body.appendChild(a); a.click();
@@ -182,7 +196,7 @@
   }
   function addLogout(){
     const f = document.getElementById("sidefoot"); if(!f || f.querySelector(".pplogout")) return;
-    const b = document.createElement("button"); b.className = "btn ghost sm pplogout"; b.textContent = "로그아웃 (" + (ME.email || "") + ")";
+    const b = document.createElement("button"); b.className = "btn ghost sm pplogout"; b.type = "button"; b.textContent = "로그아웃";
     b.onclick = async () => { await sb.auth.signOut(); location.reload() };
     f.appendChild(b);
   }
@@ -193,7 +207,7 @@
     if(!session){ showGate(); return false }
     ME = session.user;
     try{ const {data} = await sb.rpc("pp_is_admin"); ADMIN = !!data }catch(e){}
-    if(!ADMIN){ try{ const {data} = await sb.rpc("pp_is_viewer"); VIEWER = !!data }catch(e){} }
+    if(!ADMIN){ try{ const {data,error} = await sb.rpc("pp_is_viewer"); viewerChecked = !error && typeof data === "boolean"; VIEWER = data === true }catch(e){} }
     window.PP_VIEWER = VIEWER; // 임원 보기 전용
     try{ const {data, error} = await sb.rpc("pp_staff_me"); if(!error && data) STAFF = data }catch(e){}
     new MutationObserver(addLogout).observe(document.body, {childList:true, subtree:true});
