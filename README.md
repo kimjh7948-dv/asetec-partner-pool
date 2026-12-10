@@ -72,4 +72,6 @@
 
 초기 비밀번호는 Edge Function의 `PP_STAFF_INITIAL_PASSWORD` 환경 변수로 관리합니다. 회사 메일 인증 전에는 로그인 세션으로 업무 데이터에 접근할 수 없습니다. 초기 비밀번호는 Supabase 계정의 로그인 비밀번호로 저장되지 않습니다. 기존 직원의 비밀번호 및 외부 파트너의 가입 절차에는 영향이 없습니다.
 
-운영에서는 먼저 Supabase Auth의 회사 메일 발송 설정을 확인합니다. 신규 직원과 기존 미인증 계정을 모두 지원하려면 **Confirm signup**과 **Magic link** 템플릿에 인증번호 변수 `{{ .Token }}`을 포함합니다. 기존 평가·임원 조회·투입요청 스키마 위에 마이그레이션을 적용하고 `pp-staff-first-login`과 서버 시크릿을 설정합니다. 시험 직원이 회사 메일 인증번호를 받고 개인 비밀번호로 로그인한 뒤에만 웹 화면의 `staffFirstLogin` 옵션을 활성화합니다. 배포 준비 상태에서는 이 옵션의 기본값이 `false`입니다.
+**사전 배포** 단계에서는 기본 마이그레이션과 `pp-staff-first-login` 함수를 배포하고, 웹 화면의 `staffFirstLogin`을 `false`로 둡니다. 직원 등록 시 첫 로그인 대상을 자동 지정하지 않으며, 기존 로그인·가입 정책을 유지합니다.
+
+**기능 활성화** 단계에서는 Supabase Auth의 회사 메일 발송을 설정하고 **Confirm signup**과 **Magic link** 템플릿에 인증번호 변수 `{{ .Token }}`을 포함합니다. 준비 후 `PP_STAFF_INITIAL_PASSWORD` 서버 시크릿을 설정하고 `supabase/staff-first-login-enable.sql`을 적용합니다. 시험 직원이 회사 메일 인증번호를 받아 개인 비밀번호로 로그인한 뒤 `staffFirstLogin`을 `true`로 바꿉니다.
