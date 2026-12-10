@@ -55,11 +55,11 @@
   ADMIN_R.feedback=function(m){
     editing=false;
     if(!isAdmin){m.innerHTML=head("의견함","")+`<div class="empty"><b>관리자만 볼 수 있습니다</b>오른쪽 아래 '의견 남기기'로 의견을 보내 주세요.</div>`;return}
-    m.innerHTML=head("의견함","직원·파트너가 '의견 남기기'로 보낸 의견입니다.")+
+    m.innerHTML=head("의견함","직원·파트너가 '의견 남기기'로 보낸 의견입니다. 구분(직원/파트너)이 함께 표시됩니다.")+
       `<div class="row" style="gap:6px;margin-bottom:10px">${["미처리","전체"].concat(STATUS).map(s=>`<button class="btn ${s===filt?"":"ghost"} sm" data-f="${esc(s)}">${esc(s)}</button>`).join("")}<button class="btn ghost sm" id="fbCsv">CSV 받기</button></div><div id="fbList"><p class="muted small">불러오는 중…</p></div>`;
     m.querySelectorAll("[data-f]").forEach(b=>b.onclick=()=>{filt=b.dataset.f;ADMIN_R.feedback(m)});
     m.querySelector("#fbCsv").onclick=()=>{if(!list)return;const q=v=>`"${String(v==null?"":v).replace(/"/g,'""')}"`;
-      const csv=["번호,일시,이메일,이름,화면,종류,내용,상태,관리자 답변"].concat(list.map(x=>[x.id,new Date(x.created_at).toLocaleString("ko-KR"),x.email,x.name,x.view,x.kind,x.body,x.status,x.admin_note].map(q).join(","))).join("\n");
+      const csv=["번호,일시,구분,이메일,이름,화면,종류,내용,상태,관리자 답변"].concat(list.map(x=>[x.id,new Date(x.created_at).toLocaleString("ko-KR"),x.who,x.email,x.name,x.view,x.kind,x.body,x.status,x.admin_note].map(q).join(","))).join("\n");
       window.claude.use("downloads").then(d=>d.save({filename:"파트너풀_의견함.csv",data:csv}))};
     load(m);
   };
@@ -69,7 +69,7 @@
     list=data||[];
     const rows=list.filter(x=>filt==="전체"||(filt==="미처리"?["접수","검토 중"].includes(x.status):x.status===filt));
     el.innerHTML=rows.length?rows.map(x=>`<div class="fbItem" data-id="${x.id}">
-      <div class="small"><b>#${x.id}</b> · ${esc(new Date(x.created_at).toLocaleString("ko-KR"))} · ${esc(x.name||"")} ${esc(String(x.email||"").replace(/@asetec\.co\.kr$/,""))} · 화면: ${esc(x.view||"-")} · <b>${esc(x.kind||"")}</b></div>
+      <div class="small"><b>#${x.id}</b> · ${x.who?`<span style="border:1px solid #1d4f8f;color:#1d4f8f;border-radius:6px;padding:0 6px">${esc(x.who)}</span> · `:""}${esc(new Date(x.created_at).toLocaleString("ko-KR"))} · ${esc(x.name||"")} ${esc(String(x.email||"").replace(/@asetec\.co\.kr$/,""))} · 화면: ${esc(x.view||"-")} · <b>${esc(x.kind||"")}</b></div>
       <p>${esc(x.body)}</p>
       <div class="row" style="gap:6px"><select data-s>${STATUS.map(s=>`<option${s===x.status?" selected":""}>${esc(s)}</option>`).join("")}</select>
       <input data-n placeholder="답변·메모 (의견 남긴 분에게 보입니다)" value="${esc(x.admin_note||"")}" style="flex:1;min-width:200px"><button class="btn ghost sm" data-save>저장</button></div></div>`).join(""):`<p class="muted small">해당하는 의견이 없습니다.</p>`;
