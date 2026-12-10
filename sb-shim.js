@@ -66,6 +66,17 @@
     const {error} = await sb.from("docs").delete().eq("path", path);
     if(error) throw fail(error); ping(path);
   }
+  async function createOfflinePartner(id, partner, privateData, approval){
+    const rows = [
+      {path:"partners/" + id, data:partner},
+      {path:"private/" + id, data:privateData},
+      {path:"approvals/" + id, data:approval}
+    ];
+    // 한 요청으로 세 문서를 생성합니다. 응답 유실 후 같은 등록을 재시도해도 기존 문서를 덮어쓰지 않습니다.
+    const {error} = await sb.from("docs").upsert(rows, {onConflict:"path", ignoreDuplicates:true});
+    if(error) throw fail(error);
+    rows.forEach(row => ping(row.path));
+  }
   function watch(kind, path, order, cb, ecb){
     const l = {kind, path, order, busy:false, again:false};
     l.fire = async () => {
@@ -152,7 +163,7 @@
     const {error:updateError} = await sb.auth.updateUser({password:newPassword, current_password:currentPassword});
     if(updateError) throw updateError;
   }
-  const db = {doc: docRef, collection: p => collRef(p), staffingAction, settlementAction, adminAttention, staffingAlerts, staffingAlertContacts, staffingEmailLink};
+  const db = {doc: docRef, collection: p => collRef(p), createOfflinePartner, staffingAction, settlementAction, adminAttention, staffingAlerts, staffingAlertContacts, staffingEmailLink};
   const user = {id: async () => ME && ME.id, canEdit: async () => ADMIN, staff: async () => STAFF, email: () => ME && ME.email, changePassword,
     canChangePassword: () => !!ME?.email && (ADMIN || (viewerChecked && !VIEWER))};
   const downloads = {save: async ({filename, data, mimeType}) => {
