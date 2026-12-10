@@ -1,18 +1,19 @@
 "use strict";
 
-const partnerFormFilename = "아세테크_파트너_등록_양식.xlsx";
+const partnerFormFilename = "아세테크_파트너_일괄_등록_양식.xlsx";
 const partnerFormMime = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
 const partnerFormRequired = ["name", "phone", "types"];
+const partnerFormLimit = 100;
 
 function partnerFormFields() {
-  const choices = (key, label, options, multiple = false, required = false) => ({
+  const choices = (key, label, options, multiple = false) => ({
     key, label, options, multiple,
-    hint: [required ? "필수" : "", multiple ? "여러 항목은 줄바꿈 또는 | 로 구분" : "", options.join(" / ")].filter(Boolean).join(" · ")
+    hint: multiple ? "여러 항목은 줄바꿈 또는 | 로 구분" : "오른쪽 목록에서 선택"
   });
   return [
-    {key: "name", label: "이름 / 대표자", hint: "필수"},
-    {key: "phone", label: "휴대폰", hint: "필수 · 예 010-0000-0000"},
-    choices("types", "전문 분야", TYPES, true, true),
+    {key: "name", label: "이름 / 대표자", hint: "팀·업체는 대표자 이름 입력"},
+    {key: "phone", label: "휴대폰", hint: "예 010-0000-0000"},
+    choices("types", "전문 분야", TYPES, true),
     {key: "company", label: "업체 / 팀명"},
     choices("entity", "참여 형태", PP_ENT.map(([value]) => value)),
     {key: "teamSize", label: "인원 수", number: 1, hint: "비워두면 1명"},
@@ -33,12 +34,12 @@ function partnerFormFields() {
     {key: "refCode", label: "추천코드"},
     {key: "refName", label: "추천인 이름", hint: "추천코드가 없을 때"},
     ...REGIONS.map(region => ({key: region, label: region + " 희망 일당 (원)", number: 0}))
-  ];
+  ].map(field => ({...field, required: partnerFormRequired.includes(field.key)}));
 }
 
 function runPartnerFormWorker(file, fields) {
   return new Promise((resolve, reject) => {
-    const worker = new Worker("partner-form-worker.js");
+    const worker = new Worker("partner-form-worker.js?v=20261210-bulk");
     const finish = () => {
       clearTimeout(timer);
       worker.terminate();
@@ -56,7 +57,7 @@ function runPartnerFormWorker(file, fields) {
       finish();
       reject(new Error("엑셀 양식을 처리하지 못했습니다. 페이지를 새로고침해 주세요."));
     };
-    worker.postMessage({file, fields}, file ? [file] : []);
+    worker.postMessage({file, fields, limit: partnerFormLimit}, file ? [file] : []);
   });
 }
 
@@ -95,10 +96,10 @@ function partnerFormContactIssues({phone, email}) {
 function readPartnerFormValues(fields, values) {
   const data = {regionRates: {}};
   const issues = [];
-  fields.forEach(({key, label, options, multiple, number, max = 200}, i) => {
+  fields.forEach(({key, label, required, options, multiple, number, max = multiple ? 500 : 200}, i) => {
     let value = values[i];
     if (!value) {
-      if (partnerFormRequired.includes(key)) issues.push(label + " 항목을 입력해 주세요.");
+      if (required) issues.push(label + " 항목을 입력해 주세요.");
       return;
     }
     if (value.length > max) {
@@ -130,10 +131,120 @@ function readPartnerFormValues(fields, values) {
   return {data, issues};
 }
 
+async function reviewPartnerRows(fields, rows) {
+  const [partners, refcodes] = await Promise.all([
+    db.collection("partners").get(),
+    db.collection("refcodes").get()
+  ]);
+  const registered = new Set(partners.docs.map(doc => partnerPhoneKey(doc.data().phone)));
+  const activeCodes = new Set(refcodes.docs.filter(doc => doc.data().active !== false).map(doc => doc.id));
+  const filePhones = new Map();
+  const reviewed = rows.map(row => {
+    const {data, issues} = readPartnerFormValues(fields, row.values);
+    const phone = partnerPhoneKey(data.phone);
+    if (phone) {
+      if (!filePhones.has(phone)) filePhones.set(phone, []);
+      filePhones.get(phone).push(row.number);
+    }
+    const refCode = (data.refCode || "").toUpperCase();
+    if (refCode && !activeCodes.has(refCode)) issues.push("추천코드를 확인해 주세요.");
+    return {...row, data, phone, issues: [...row.issues, ...issues]};
+  });
+  reviewed.forEach(row => {
+    if (!row.phone) return;
+    if (registered.has(row.phone)) row.issues.push("이미 등록된 휴대폰 번호입니다.");
+    const duplicateRows = filePhones.get(row.phone).filter(number => number !== row.number);
+    if (duplicateRows.length) row.issues.push(`${duplicateRows.join(", ")}행과 휴대폰 번호가 같습니다.`);
+  });
+  return reviewed;
+}
+
+function partnerBatchProfile(data) {
+  return {
+    name: data.name, company: data.company || "", entity: data.entity || "개인",
+    teamSize: data.teamSize ?? 1, phone: data.phone, email: data.email || "",
+    sido: data.sido || "", sigungu: data.sigungu || "", baseRegion: PP_SIDO_REGION[data.sido] || "",
+    careerYears: String(data.careerYears ?? ""), types: data.types, skills: data.skills || "", intro: data.intro || "",
+    status: data.status, availableFrom: data.availableFrom || "", regions: data.regions || [],
+    desiredRate: data.desiredRate ?? null, rateUnit: data.rateUnit || UNITS[0], regionRates: data.regionRates,
+    works: [], plc: [], equip: [], stages: [], cad: [], swTech: [], consultKinds: [],
+    shifts: data.shifts || [], urgent: data.urgent || "", travel: false, areas: data.areas || [],
+    careers: [], refCode: (data.refCode || "").toUpperCase(), refName: data.refName || "",
+    refRelation: "", refYears: "", refProject: ""
+  };
+}
+
+function showPartnerBatchReview(main, fields, rows) {
+  const batchId = crypto.randomUUID();
+  function draw(message = "") {
+    const invalid = rows.filter(row => row.issues.length).length;
+    main.innerHTML = head("파트너 일괄 등록 내용 확인", `총 ${rows.length}명 · 등록 가능 ${rows.length - invalid}명 · 확인 필요 ${invalid}명`) + `
+      <section id="partnerBatchReview" class="stack" aria-label="엑셀 등록 검토">
+        <p class="small muted" style="margin:0">${invalid
+          ? "표에 표시된 엑셀 행을 수정한 뒤 파일을 다시 제출해 주세요. 모든 행이 맞으면 일괄 등록할 수 있습니다."
+          : "행별 내용을 확인한 뒤 일괄 등록하면 모두 승인 상태로 추가됩니다."}</p>
+        <div class="tablewrap partner-batch-table" tabindex="0" aria-label="파트너 목록">
+          <table>
+            <thead><tr><th scope="col">엑셀 행</th><th scope="col">이름 / 업체</th><th scope="col">휴대폰</th><th scope="col">전문 분야</th><th scope="col">검토 결과</th><th scope="col">입력 내용</th></tr></thead>
+            <tbody>${rows.map(({number, data, values, issues}) => `<tr>
+              <td class="mono">${number}</td><td><b>${esc(data.name || "–")}</b><div class="small muted">${esc(data.company)}</div></td>
+              <td>${esc(data.phone || "–")}</td><td>${esc(data.types?.join(", ") || "–")}</td>
+              <td style="min-width:120px">${issues.length ? `<span class="pill ap-보류">확인 필요</span><ul class="small" style="padding-left:17px;margin:5px 0 0">${issues.map(issue => `<li>${esc(issue)}</li>`).join("")}</ul>` : '<span class="pill ap-승인">등록 가능</span>'}</td>
+              <td><details><summary class="small" style="cursor:pointer;white-space:nowrap">상세 보기</summary><dl class="small" style="min-width:170px;max-width:300px;overflow-wrap:anywhere">
+                ${fields.map(({label}, i) => values[i] ? `<dt class="muted">${esc(label)}</dt><dd style="margin:0 0 6px;white-space:pre-wrap">${esc(values[i])}</dd>` : "").join("")}
+              </dl></details></td>
+            </tr>`).join("")}</tbody>
+          </table>
+        </div>
+        <div id="partnerBatchError" role="alert">${message ? `<div class="note bad">${esc(message)}</div>` : ""}</div>
+        <div class="row">
+          <button type="button" class="btn accent" id="partnerBatchSave" ${invalid ? "disabled" : ""}>${rows.length}명 일괄 등록</button>
+          <button type="button" class="btn ghost" id="partnerBatchReplace" aria-haspopup="dialog">파일 다시 제출</button>
+          <button type="button" class="btn ghost" id="partnerBatchCancel">취소</button>
+        </div>
+      </section>`;
+    const review = main.querySelector("#partnerBatchReview");
+    const save = review.querySelector("#partnerBatchSave");
+    const replace = review.querySelector("#partnerBatchReplace");
+    const cancel = review.querySelector("#partnerBatchCancel");
+    const errorBox = review.querySelector("#partnerBatchError");
+    replace.onclick = () => openPartnerFormUpload(main);
+    cancel.onclick = () => goView("pool");
+    save.onclick = async () => {
+      if (save.disabled || !isAdmin || role() !== "admin") return;
+      save.disabled = replace.disabled = cancel.disabled = true;
+      save.textContent = "등록 중…";
+      errorBox.innerHTML = "";
+      try {
+        const result = await db.registerPartnerBatch(batchId, rows.map(row => ({row: row.number, profile: partnerBatchProfile(row.data)})));
+        if (result.conflicts?.length) {
+          for (const conflict of result.conflicts) {
+            rows.find(row => row.number === conflict.row)?.issues.push(conflict.reason === "ref"
+              ? "추천코드가 변경되었습니다. 코드를 다시 확인해 주세요."
+              : "이미 등록된 휴대폰 번호입니다.");
+          }
+          if (review.isConnected) draw("검토 이후 등록 상태가 바뀌었습니다. 표시된 행을 다시 확인해 주세요.");
+          return;
+        }
+        toast(`파트너 ${result.count}명을 등록했습니다.`);
+        if (review.isConnected) goView("pool");
+      } catch (error) {
+        errorBox.innerHTML = `<div class="note bad">${esc(errMsg(error))}</div>`;
+      } finally {
+        save.disabled = replace.disabled = cancel.disabled = false;
+        save.textContent = `${rows.length}명 일괄 등록`;
+      }
+    };
+  }
+  draw();
+  window.scrollTo(0, 0);
+  main.querySelector("#partnerBatchReview").querySelector(".tablewrap").focus({preventScroll: true});
+}
+
 function openPartnerFormUpload(main) {
   const drawer = openDrawer("파트너 양식 제출", "");
   drawer.innerHTML = `<form class="stack">
-    <p class="small muted" id="partnerFormHelp" style="margin:0">작성한 엑셀(.xlsx)을 선택하면 등록 화면에서 내용을 확인·수정할 수 있습니다.</p>
+    <p class="small muted" id="partnerFormHelp" style="margin:0">작성한 엑셀(.xlsx)을 선택하세요. 최대 ${partnerFormLimit}명의 내용을 확인한 뒤 한 번에 등록할 수 있습니다.</p>
     <label class="f"><span>파트너 등록 파일</span><input type="file" accept=".xlsx,${partnerFormMime}" aria-describedby="partnerFormHelp" required></label>
     <div id="partnerFormError" role="alert"></div>
     <div class="row"><button type="submit" class="btn">등록 내용 확인</button></div>
@@ -160,15 +271,26 @@ function openPartnerFormUpload(main) {
     errorBox.innerHTML = "";
     try {
       const fields = partnerFormFields();
-      const values = await runPartnerFormWorker(await file.arrayBuffer(), fields);
-      if (!drawer.isConnected || view !== "pool" || role() !== "admin" || !isAdmin) return;
-      const {data, issues} = readPartnerFormValues(fields, values);
-      if (issues.length) { showError(issues); return; }
+      const workbook = await runPartnerFormWorker(await file.arrayBuffer(), fields);
+      const active = () => drawer.isConnected && view === "pool" && role() === "admin" && isAdmin;
+      if (!active()) return;
+      if (workbook.legacy) {
+        const [{values, issues: cellIssues}] = workbook.rows;
+        const {data, issues} = readPartnerFormValues(fields, values);
+        if (cellIssues.length || issues.length) { showError([...cellIssues, ...issues]); return; }
+        closeDrawer();
+        editing = true;
+        renderProfileForm(main, {offline: true, imported: true, data});
+        window.scrollTo(0, 0);
+        main.querySelector("[name=name]").focus();
+        return;
+      }
+      if (!workbook.rows.length) { showError(["엑셀 4행부터 파트너 정보를 입력해 주세요."]); return; }
+      const rows = await reviewPartnerRows(fields, workbook.rows);
+      if (!active()) return;
       closeDrawer();
       editing = true;
-      renderProfileForm(main, {offline: true, imported: true, data});
-      window.scrollTo(0, 0);
-      main.querySelector("[name=name]").focus();
+      showPartnerBatchReview(main, fields, rows);
     } catch (error) {
       showError([error.message]);
     } finally {
