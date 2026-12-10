@@ -3,6 +3,7 @@
    Supabase(docs 테이블 + 이메일 로그인)로 대신 제공합니다. */
 (function(){
   const CFG = window.PP_CONFIG || {};
+  const staffFirstLogin = CFG.staffFirstLogin === true;
   const sb = window.supabase.createClient(CFG.url, CFG.key, {auth:{persistSession:true,autoRefreshToken:true}});
   window.ppSupabase = sb;
 
@@ -141,43 +142,113 @@
     return `<div class="ppgate"><div class="ppbox">
       <div class="pplogo">ASETEC</div><h2>아세테크 협력 파트너 풀</h2>
       <p class="ppsub">시범 운영 중입니다. 이메일로 로그인해 주세요.</p>
-      <div class="pptabs"><button data-t="in" class="on">로그인</button><button data-t="up">처음 가입</button></div>
+      <div class="pptabs${staffFirstLogin ? " staff-first-login" : ""}" role="group" aria-label="계정 메뉴"><button type="button" data-t="in" aria-pressed="true">로그인</button><button type="button" data-t="up" aria-pressed="false">처음 가입</button>${staffFirstLogin ? '<button type="button" data-t="staff" aria-pressed="false">직원 첫 로그인</button>' : ""}</div>
       <form id="ppForm">
-        <label>이메일 또는 아이디<input name="email" type="text" required autocomplete="username"></label>
-        <label>비밀번호<input name="pw" type="password" required minlength="8" autocomplete="current-password"></label>
+        <label><span class="ppEmailLabel">이메일 또는 아이디</span><input name="email" type="text" required autocomplete="username"></label>
+        <label class="pppw">비밀번호<input name="pw" type="password" required minlength="8" autocomplete="current-password"></label>
         <label class="ppup" hidden>비밀번호 확인<input name="pw2" type="password" minlength="8" autocomplete="new-password"></label>
-        <label class="ppup" hidden>접속 코드 <small>(아세테크 담당자에게 받은 코드)</small><input name="code" autocomplete="off"></label>
-        <div id="ppErr" class="pperr"></div>
+        <label class="ppup" hidden>접속 코드 <small>담당자에게 받은 코드</small><input name="code" autocomplete="off"></label>
+        ${staffFirstLogin ? `<label class="ppstaff" hidden>초기 비밀번호<input name="initial_password" type="password" autocomplete="off"></label>
+        <label class="ppcode" hidden>회사 메일 인증번호<input name="staff_code" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6,8}" maxlength="8"></label>
+        <label class="ppcode" hidden>새 비밀번호 <small>12자 이상</small><input name="new_password" type="password" minlength="12" maxlength="72" autocomplete="new-password"></label>
+        <label class="ppcode" hidden>새 비밀번호 확인<input name="confirm_password" type="password" minlength="12" maxlength="72" autocomplete="new-password"></label>
+        <button class="btn ghost sm" type="button" id="ppCodeAgain" hidden>인증번호 다시 받기</button>` : ""}
+        <div id="ppErr" class="pperr" role="alert"></div>
         <button class="ppgo" type="submit">로그인</button>
       </form>
       <p class="ppnote">비밀번호를 잊으셨으면 아세테크 담당자에게 문의해 주세요.</p>
     </div></div>`;
   }
-  function showGate(){
+  async function invokeGate(name, body, fallback){
+    const {data, error} = await sb.functions.invoke(name, {body});
+    if(error){
+      let message;
+      try{ message = (await error.context.json()).error }catch{}
+      throw new Error(message || fallback);
+    }
+    if(data?.error) throw new Error(data.error);
+  }
+  function showGate(initialMode = "in", message = "", email = ""){
     let g = document.getElementById("ppGate");
     if(!g){ g = document.createElement("div"); g.id = "ppGate"; document.body.appendChild(g) }
     g.innerHTML = gateHTML();
-    let mode = "in";
+    const app = document.querySelector(".app");
+    if(app) app.inert = true;
+    let mode = initialMode, codeSent = false;
     const f = g.querySelector("#ppForm"), err = g.querySelector("#ppErr"), go = g.querySelector(".ppgo");
-    g.querySelectorAll(".pptabs button").forEach(b => b.onclick = () => {
-      mode = b.dataset.t; g.querySelectorAll(".pptabs button").forEach(x => x.classList.toggle("on", x === b));
-      g.querySelectorAll(".ppup").forEach(x => { x.hidden = mode !== "up"; x.querySelector("input").required = mode === "up" });
-      go.textContent = mode === "up" ? "계정 만들기" : "로그인"; err.textContent = "";
+    const copy = g.querySelector(".ppsub"), again = g.querySelector("#ppCodeAgain");
+    const tabButtons = [...g.querySelectorAll(".pptabs button")];
+    const toggleFields = (selector, visible) => g.querySelectorAll(selector).forEach(label => {
+      label.hidden = !visible;
+      const input = label.querySelector("input");
+      input.required = visible;
+      input.disabled = !visible;
     });
+    function showMode(){
+      const staff = mode === "staff";
+      tabButtons.forEach(tab => {
+        tab.classList.toggle("on", tab.dataset.t === mode);
+        tab.setAttribute("aria-pressed", tab.dataset.t === mode);
+      });
+      toggleFields(".pppw", !staff);
+      toggleFields(".ppup", mode === "up");
+      toggleFields(".ppstaff", staff);
+      toggleFields(".ppcode", staff && codeSent);
+      f.elements.email.readOnly = staff && codeSent;
+      f.elements.email.type = staff ? "email" : "text";
+      f.elements.email.autocomplete = staff ? "email" : "username";
+      g.querySelector(".ppEmailLabel").textContent = staff ? "회사 이메일" : "이메일 또는 아이디";
+      f.elements.pw.autocomplete = mode === "up" ? "new-password" : "current-password";
+      copy.textContent = staff ? (codeSent ? "회사 메일로 받은 인증번호를 입력하고 개인 비밀번호를 설정하세요." : "등록된 회사 이메일과 받은 초기 비밀번호를 입력하세요.")
+        : mode === "up" ? "아세테크 담당자에게 받은 접속 코드로 가입해 주세요." : "시범 운영 중입니다. 이메일로 로그인해 주세요.";
+      g.querySelector(".ppnote").hidden = mode !== "in";
+      if(again) again.hidden = !(staff && codeSent);
+      go.textContent = staff ? (codeSent ? "개인 비밀번호 설정" : "인증번호 받기") : mode === "up" ? "계정 만들기" : "로그인";
+      err.textContent = "";
+    }
+    tabButtons.forEach(b => b.onclick = () => {
+      if(go.disabled) return;
+      mode = b.dataset.t;
+      codeSent = false;
+      showMode();
+    });
+    if(again) again.onclick = () => {
+      if(go.disabled) return;
+      codeSent = false;
+      f.elements.staff_code.value = "";
+      showMode();
+    };
+    f.elements.email.value = email;
+    showMode();
+    if(message) copy.textContent = message;
     f.onsubmit = async e => {
       e.preventDefault(); err.textContent = ""; go.disabled = true;
-      const o = Object.fromEntries(new FormData(f)); let email = String(o.email).trim().toLowerCase(); if(email && !email.includes("@")) email += "@asetec.co.kr"; // 아이디만 넣으면 @asetec.co.kr
+      const o = Object.fromEntries(new FormData(f)); let email = String(o.email).trim().toLowerCase();
+      if(mode !== "staff" && email && !email.includes("@")) email += "@asetec.co.kr";
       try{
+        if(mode === "staff"){
+          const setup = {email, initial_password:o.initial_password};
+          if(!codeSent){
+            await invokeGate("pp-staff-first-login", {...setup, action:"send_code"}, "인증번호를 요청하지 못했습니다.");
+            codeSent = true;
+            showMode();
+            f.elements.staff_code.focus();
+            return;
+          }
+          if(o.new_password !== o.confirm_password) throw new Error("새 비밀번호가 서로 다릅니다.");
+          await invokeGate("pp-staff-first-login", {...setup, action:"set_password", code:o.staff_code, new_password:o.new_password}, "개인 비밀번호를 설정하지 못했습니다.");
+          showGate("in", "개인 비밀번호를 설정했습니다. 새 비밀번호로 로그인하세요.", email);
+          return;
+        }
         if(mode === "up"){
           if(o.pw !== o.pw2) throw new Error("비밀번호가 서로 다릅니다.");
-          const {data, error} = await sb.functions.invoke("pp-signup", {body:{email, password:o.pw, code:String(o.code || "").trim()}});
-          if(error){ let m = ""; try{ m = (await error.context.json()).error }catch(x){} throw new Error(m || "가입하지 못했습니다.") }
-          if(data && data.error) throw new Error(data.error);
+          await invokeGate("pp-signup", {email, password:o.pw, code:String(o.code || "").trim()}, "가입하지 못했습니다.");
         }
         const {error} = await sb.auth.signInWithPassword({email, password:o.pw});
         if(error) throw new Error(/invalid/i.test(error.message) ? "이메일 또는 비밀번호가 맞지 않습니다." : error.message);
         location.reload();
-      }catch(x){ err.textContent = x.message; go.disabled = false }
+      }catch(x){ err.textContent = x.message }
+      finally{ go.disabled = false }
     };
   }
   function addLogout(){
@@ -191,6 +262,18 @@
   const ready = (async () => {
     const {data:{session}} = await sb.auth.getSession();
     if(!session){ showGate(); return false }
+    if(staffFirstLogin){
+      const {data:required, error} = await sb.rpc("pp_staff_first_login_required");
+      if(error || typeof required !== "boolean"){
+        showGate("in", "로그인 상태를 확인하지 못했습니다. 잠시 후 다시 시도해 주세요.", session.user.email || "");
+        return false;
+      }
+      if(required){
+        await sb.auth.signOut({scope:"local"});
+        showGate("staff", "회사 메일을 인증하고 개인 비밀번호를 설정해야 업무 화면을 열 수 있습니다.", session.user.email || "");
+        return false;
+      }
+    }
     ME = session.user;
     try{ const {data} = await sb.rpc("pp_is_admin"); ADMIN = !!data }catch(e){}
     if(!ADMIN){ try{ const {data} = await sb.rpc("pp_is_viewer"); VIEWER = !!data }catch(e){} }
