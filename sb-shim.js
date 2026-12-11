@@ -20,8 +20,8 @@
     if(order){ const f = order.field, d = order.dir === "desc" ? -1 : 1; docs.sort((a,b)=>{const x=a.data()[f], y=b.data()[f]; return (x>y?1:x<y?-1:0)*d}) }
     return {docs, empty:!docs.length, size:docs.length, metadata:{fromCache:false}, forEach:fn=>docs.forEach(fn)};
   }
-  /* 보기 전용 계정: 파트너·후보는 연락처를 가린 RPC로만 읽음 (개인정보는 관리자만) */
-  const MASKED = ["partners","cands"];
+  /* 보기 전용 계정: 파트너·후보·계약·가입심사는 연락처·메모를 가린 RPC로만 읽음 (개인정보는 관리자만) */
+  const MASKED = ["partners","cands","contracts","approvals"];
   const viewerMasked = p => VIEWER && !ADMIN && MASKED.includes(p.split("/")[0]);
   async function viewerRead(coll, path){
     const {data, error} = await sb.rpc("pp_viewer_read", {p_coll:coll, p_path:path});
@@ -159,8 +159,11 @@
     if(error)throw fail(error);
     return data;
   }
+  /* 개인 계정(보기 전용 직원 포함)은 본인 비밀번호 변경 가능. 여러 명이 쓰는 공용 계정만 막음 */
+  const SHARED_ACCOUNTS = ["asetec@asetec.co.kr"];
+  const canChangePw = () => !!ME?.email && (ADMIN || (viewerChecked && !SHARED_ACCOUNTS.includes(String(ME.email).toLowerCase())));
   async function changePassword(currentPassword, newPassword){
-    if(!ME?.email || (!ADMIN && (!viewerChecked || VIEWER))) throw {code:"account_read_only"};
+    if(!canChangePw()) throw {code:"account_read_only"};
     const {data:{session}, error:sessionError} = await sb.auth.getSession();
     if(sessionError || session?.user?.id !== ME.id) throw {code:"session_expired"};
 
@@ -174,7 +177,7 @@
   }
   const db = {doc: docRef, collection: p => collRef(p), createOfflinePartner, registerPartnerBatch, staffingAction, settlementAction, adminAttention, staffingAlerts, staffingAlertContacts, staffingEmailLink};
   const user = {id: async () => ME && ME.id, canEdit: async () => ADMIN, staff: async () => STAFF, email: () => ME && ME.email, changePassword,
-    canChangePassword: () => !!ME?.email && (ADMIN || (viewerChecked && !VIEWER))};
+    canChangePassword: () => canChangePw()};
   const downloads = {save: async ({filename, data, mimeType}) => {
     const blob = new Blob(["﻿" + data], {type: mimeType || "text/csv;charset=utf-8"});
     const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = filename; document.body.appendChild(a); a.click();
