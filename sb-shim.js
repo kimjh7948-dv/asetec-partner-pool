@@ -347,8 +347,17 @@
       try{
         if(o.pw !== o.pw2) throw new Error("비밀번호가 서로 다릅니다.");
         if(o.pw === "asetec0000") throw new Error("초기 비밀번호와 다른 비밀번호로 정해 주세요.");
-        await invokeGate("pp-admin-account", {action:"self_set_password", password:o.pw}, "비밀번호를 바꾸지 못했습니다.");
-        await sb.auth.refreshSession();
+        try{
+          await invokeGate("pp-admin-account", {action:"self_set_password", password:o.pw}, "비밀번호를 바꾸지 못했습니다.");
+        }catch(x){
+          // 로그인 정보가 만료됨(이미 비밀번호를 바꾼 경우 포함): 로그인 화면으로 돌려보냄
+          if(/다시 로그인/.test(x.message)){ await sb.auth.signOut({scope:"local"}).catch(()=>{}); showGate("in", "로그인이 만료되었습니다. 비밀번호를 이미 바꾸셨다면 새 비밀번호로, 아니면 초기 비밀번호로 다시 로그인해 주세요.", email); return }
+          throw x;
+        }
+        // 비밀번호가 바뀌면 이전 로그인은 끊기므로 새 비밀번호로 다시 로그인
+        await sb.auth.signOut({scope:"local"}).catch(()=>{});
+        const {error} = await sb.auth.signInWithPassword({email, password:o.pw});
+        if(error){ showGate("in", "비밀번호를 바꿨습니다. 새 비밀번호로 로그인해 주세요.", email); return }
         location.reload();
       }catch(x){ err.textContent = x.message; go.disabled = false }
     };
@@ -368,7 +377,15 @@
         return false;
       }
     }
-    if(session.user.app_metadata && session.user.app_metadata.pp_must_change === true){ showMustChange(session.user.email || ""); return false }
+    if(session.user.app_metadata && session.user.app_metadata.pp_must_change === true){
+      // 저장된 로그인 정보가 오래됐을 수 있어 서버에서 다시 확인
+      const {data:fresh, error:ue} = await sb.auth.getUser();
+      if(ue || !fresh || !fresh.user){ await sb.auth.signOut({scope:"local"}).catch(()=>{}); showGate("in", "로그인이 만료되었습니다. 다시 로그인해 주세요.", session.user.email || ""); return false }
+      if(fresh.user.app_metadata && fresh.user.app_metadata.pp_must_change === true){ showMustChange(fresh.user.email || ""); return false }
+      const {error:re} = await sb.auth.refreshSession();
+      if(re){ await sb.auth.signOut({scope:"local"}).catch(()=>{}); showGate("in", "비밀번호가 바뀌었습니다. 새 비밀번호로 다시 로그인해 주세요.", session.user.email || ""); return false }
+      location.reload(); return false;
+    }
     ME = session.user;
     try{ const {data} = await sb.rpc("pp_is_admin"); ADMIN = !!data }catch(e){}
     if(!ADMIN){ try{ const {data,error} = await sb.rpc("pp_is_viewer"); viewerChecked = !error && typeof data === "boolean"; VIEWER = data === true }catch(e){} }
