@@ -72,6 +72,15 @@ h2{font-size:15px;margin:0 0 10px}
 .tablewrap{overflow-x:auto;border:1px solid var(--line);border-radius:var(--r);background:var(--surface)}
 .partner-batch-table{max-height:62vh}
 .partner-batch-table th{position:sticky;top:0;z-index:1}
+.partner-drop{position:relative;display:flex;flex-direction:column;align-items:center;gap:9px;padding:30px 16px;border:2px dashed var(--muted);border-radius:var(--r);background:var(--surface);color:var(--ink);text-align:center;cursor:pointer}
+.partner-drop:hover,.partner-drop.dragging{border-color:var(--ink);background:var(--ink-soft)}
+.partner-drop.dragging{border-style:solid}
+.partner-drop:has(input:focus-visible){outline:2px solid var(--accent);outline-offset:3px}
+.partner-drop input{position:absolute;width:1px;height:1px;padding:0;clip-path:inset(50%);overflow:hidden}
+.partner-drop > *{pointer-events:none}
+.partner-drop strong{max-width:100%;overflow-wrap:anywhere}
+.partner-drop[aria-disabled="true"]{cursor:wait;opacity:.65}
+#partnerFormError:empty{display:none}
 table{border-collapse:collapse;width:100%;font-size:13px}
 th,td{text-align:left;padding:9px 10px;border-bottom:1px solid var(--line);vertical-align:top}
 th{font-size:12px;color:var(--muted);font-weight:500;background:var(--surface-2);white-space:nowrap}
@@ -1604,7 +1613,7 @@ document.addEventListener("keydown",e=>{if(e.key==="Escape"&&$("#drawerRoot").in
 <script src="admin-attention.js"></script>
 <script src="settlement.js"></script>
 <script src="pool-plus.js"></script>
-<script src="partner-form.js?v=20261210-bulk"></script>
+<script src="partner-form.js?v=20261211-drop"></script>
 <script src="channel-map.js"></script>
 <script src="staffing-offers.js"></script>
 <script src="staffing-alerts.js"></script>

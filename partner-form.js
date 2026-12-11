@@ -244,29 +244,71 @@ function showPartnerBatchReview(main, fields, rows) {
 function openPartnerFormUpload(main) {
   const drawer = openDrawer("파트너 양식 제출", "");
   drawer.innerHTML = `<form class="stack">
-    <p class="small muted" id="partnerFormHelp" style="margin:0">작성한 엑셀(.xlsx)을 선택하세요. 최대 ${partnerFormLimit}명의 내용을 확인한 뒤 한 번에 등록할 수 있습니다.</p>
-    <label class="f"><span>파트너 등록 파일</span><input type="file" accept=".xlsx,${partnerFormMime}" aria-describedby="partnerFormHelp" required></label>
+    <label class="partner-drop">
+      <input type="file" accept=".xlsx,${partnerFormMime}" aria-label="파트너 등록 파일" aria-describedby="partnerFormHelp">
+      <svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 16V3m-5 5 5-5 5 5M4 15v4a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-4"/></svg>
+      <strong id="partnerFileName" role="status">엑셀 파일을 여기에 끌어다 놓으세요</strong>
+      <span class="small muted" id="partnerFormHelp">.xlsx 파일 1개 · 최대 2MB · 최대 ${partnerFormLimit}명</span>
+      <span class="btn ghost sm" id="partnerFilePicker">파일 선택</span>
+    </label>
     <div id="partnerFormError" role="alert"></div>
-    <div class="row"><button type="submit" class="btn">등록 내용 확인</button></div>
+    <div class="row"><button type="submit" class="btn" disabled>등록 내용 확인</button></div>
   </form>`;
   const form = drawer.querySelector("form");
   const input = form.querySelector("input");
   const button = form.querySelector("button");
   const errorBox = form.querySelector("#partnerFormError");
+  const zone = form.querySelector(".partner-drop");
+  const fileName = form.querySelector("#partnerFileName");
+  const picker = form.querySelector("#partnerFilePicker");
+  const prompt = fileName.textContent;
+  let file = null;
+  const showError = messages => {
+    errorBox.innerHTML = `<div class="note bad"><ul style="margin:0;padding-left:18px">${messages.map(message => `<li>${esc(message)}</li>`).join("")}</ul></div>`;
+  };
+  function selectFile(files) {
+    const selected = files[0];
+    file = null;
+    errorBox.innerHTML = "";
+    if (files.length !== 1) {
+      showError(["엑셀 파일을 한 개씩 올려 주세요."]);
+    } else if (!/\.xlsx$/i.test(selected.name) || selected.size > 2 * 1024 * 1024 || !selected.size) {
+      showError(["내용이 있는 2MB 이하의 엑셀(.xlsx) 파일을 선택해 주세요."]);
+    } else {
+      file = selected;
+    }
+    fileName.textContent = file ? file.name : prompt;
+    picker.textContent = file ? "다른 파일 선택" : "파일 선택";
+    button.disabled = !file;
+    input.value = "";
+  }
+  input.onchange = () => selectFile(input.files);
+  zone.ondragover = event => {
+    if (!event.dataTransfer.types.includes("Files")) return;
+    event.preventDefault();
+    event.dataTransfer.dropEffect = input.disabled ? "none" : "copy";
+    zone.classList.toggle("dragging", !input.disabled);
+  };
+  zone.ondragleave = () => zone.classList.remove("dragging");
+  zone.ondrop = event => {
+    event.preventDefault();
+    zone.classList.remove("dragging");
+    if (!input.disabled && event.dataTransfer.types.includes("Files")) selectFile(event.dataTransfer.files);
+  };
+  // A file released beside the drop area must not navigate away from the current review.
+  const preventFileNavigation = event => {
+    if (event.dataTransfer.types.includes("Files")) event.preventDefault();
+  };
+  for (const type of ["dragover", "drop"]) {
+    window.addEventListener(type, preventFileNavigation);
+    drawerSubs.push(() => window.removeEventListener(type, preventFileNavigation));
+  }
   input.focus();
-  input.onchange = () => { errorBox.innerHTML = ""; };
   form.onsubmit = async event => {
     event.preventDefault();
-    if (button.disabled) return;
-    const file = input.files[0];
-    const showError = messages => {
-      errorBox.innerHTML = `<div class="note bad"><ul style="margin:0;padding-left:18px">${messages.map(message => `<li>${esc(message)}</li>`).join("")}</ul></div>`;
-    };
-    if (!file || !/\.xlsx$/i.test(file.name) || file.size > 2 * 1024 * 1024) {
-      showError(["2MB 이하의 엑셀(.xlsx) 파일을 선택해 주세요."]);
-      return;
-    }
+    if (button.disabled || !file) return;
     input.disabled = button.disabled = true;
+    zone.setAttribute("aria-disabled", "true");
     button.textContent = "파일 읽는 중…";
     errorBox.innerHTML = "";
     try {
@@ -295,6 +337,7 @@ function openPartnerFormUpload(main) {
       showError([error.message]);
     } finally {
       input.disabled = button.disabled = false;
+      zone.removeAttribute("aria-disabled");
       button.textContent = "등록 내용 확인";
     }
   };
