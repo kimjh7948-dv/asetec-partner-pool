@@ -72,6 +72,15 @@ h2{font-size:15px;margin:0 0 10px}
 .tablewrap{overflow-x:auto;border:1px solid var(--line);border-radius:var(--r);background:var(--surface)}
 .partner-batch-table{max-height:62vh}
 .partner-batch-table th{position:sticky;top:0;z-index:1}
+.partner-batch-issues h2{margin:0;font-size:15px}
+.partner-batch-issues p{margin:4px 0 0}
+.partner-batch-issue-links{list-style:none;padding:0;margin:4px 0 0}
+.partner-batch-issue-links a{display:inline-flex;align-items:center;min-height:24px;color:var(--fg);text-decoration:underline;text-underline-offset:2px}
+.partner-batch-issues:focus,.partner-batch-issue-links a:focus-visible{outline:2px solid var(--bad);outline-offset:2px}
+.partner-batch-result{min-width:120px;scroll-margin-block-start:36px}
+.partner-batch-table tr:focus{outline:2px solid var(--bad);outline-offset:-2px}
+.partner-batch-table tr:focus .partner-batch-result{background:var(--bad-soft)}
+@media (pointer:coarse){.partner-batch-issue-links a{min-height:44px}}
 .partner-drop{position:relative;display:flex;flex-direction:column;align-items:center;gap:9px;padding:30px 16px;border:2px dashed var(--muted);border-radius:var(--r);background:var(--surface);color:var(--ink);text-align:center;cursor:pointer}
 .partner-drop:hover,.partner-drop.dragging{border-color:var(--ink);background:var(--ink-soft)}
 .partner-drop.dragging{border-style:solid}
@@ -1613,7 +1622,7 @@ document.addEventListener("keydown",e=>{if(e.key==="Escape"&&$("#drawerRoot").in
 <script src="admin-attention.js"></script>
 <script src="settlement.js"></script>
 <script src="pool-plus.js"></script>
-<script src="partner-form.js?v=20261211-drop"></script>
+<script src="partner-form.js?v=20261213-batch-recovery"></script>
 <script src="channel-map.js"></script>
 <script src="staffing-offers.js"></script>
 <script src="staffing-alerts.js"></script>
