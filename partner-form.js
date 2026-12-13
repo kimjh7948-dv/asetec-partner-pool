@@ -176,30 +176,39 @@ function partnerBatchProfile(data) {
 
 function showPartnerBatchReview(main, fields, rows) {
   const batchId = crypto.randomUUID();
+  const registerLabel = `${rows.length}명 일괄 등록`;
   function draw(message = "") {
-    const invalid = rows.filter(row => row.issues.length).length;
-    main.innerHTML = head("파트너 일괄 등록 내용 확인", `총 ${rows.length}명 · 등록 가능 ${rows.length - invalid}명 · 확인 필요 ${invalid}명`) + `
+    const invalidRows = rows.filter(row => row.issues.length);
+    const invalid = invalidRows.length;
+    const issueTitle = message || (invalid === 1
+      ? `엑셀 ${invalidRows[0].number}행을 수정해 주세요`
+      : `수정할 엑셀 행이 ${invalid}개 있습니다`);
+    main.innerHTML = head("파트너 일괄 등록 내용 확인", `총 ${rows.length}명 · 검사 통과 ${rows.length - invalid}명 · 수정 필요 ${invalid}명`) + `
       <section id="partnerBatchReview" class="stack" aria-label="엑셀 등록 검토">
-        <p class="small muted" style="margin:0">${invalid
-          ? "표에 표시된 엑셀 행을 수정한 뒤 파일을 다시 제출해 주세요. 모든 행이 맞으면 일괄 등록할 수 있습니다."
-          : "행별 내용을 확인한 뒤 일괄 등록하면 모두 승인 상태로 추가됩니다."}</p>
+        ${invalid ? `<div class="note bad partner-batch-issues" id="partnerBatchIssues" role="group" tabindex="-1" aria-labelledby="partnerBatchIssueTitle" aria-describedby="partnerBatchIssueHelp">
+          <h2 id="partnerBatchIssueTitle">${esc(issueTitle)}</h2>
+          <p id="partnerBatchIssueHelp">이번 일괄 등록에서 등록된 파트너는 0명입니다. 오류가 표시된 엑셀 행을 수정한 뒤 파일을 다시 선택해 주세요.</p>
+          <ul class="row partner-batch-issue-links">
+            ${invalidRows.map(({number}) => `<li><a href="#partnerBatchRow-${number}">엑셀 ${number}행</a></li>`).join("")}
+          </ul>
+        </div>` : '<p class="small muted" style="margin:0">행별 내용을 확인한 뒤 일괄 등록하면 모두 승인 상태로 추가됩니다.</p>'}
         <div class="tablewrap partner-batch-table" tabindex="0" aria-label="파트너 목록">
           <table>
             <thead><tr><th scope="col">엑셀 행</th><th scope="col">이름 / 업체</th><th scope="col">휴대폰</th><th scope="col">전문 분야</th><th scope="col">검토 결과</th><th scope="col">입력 내용</th></tr></thead>
-            <tbody>${rows.map(({number, data, values, issues}) => `<tr>
+            <tbody>${rows.map(({number, data, values, issues}) => `<tr id="partnerBatchRow-${number}" ${issues.length ? 'tabindex="-1"' : ""}>
               <td class="mono">${number}</td><td><b>${esc(data.name || "–")}</b><div class="small muted">${esc(data.company)}</div></td>
               <td>${esc(data.phone || "–")}</td><td>${esc(data.types?.join(", ") || "–")}</td>
-              <td style="min-width:120px">${issues.length ? `<span class="pill ap-보류">확인 필요</span><ul class="small" style="padding-left:17px;margin:5px 0 0">${issues.map(issue => `<li>${esc(issue)}</li>`).join("")}</ul>` : '<span class="pill ap-승인">등록 가능</span>'}</td>
+              <td class="partner-batch-result">${issues.length ? `<span class="pill ap-보류">수정 필요</span><ul class="small" style="padding-left:17px;margin:5px 0 0">${issues.map(issue => `<li>${esc(issue)}</li>`).join("")}</ul>` : '<span class="pill ap-승인">검사 통과</span>'}</td>
               <td><details><summary class="small" style="cursor:pointer;white-space:nowrap">상세 보기</summary><dl class="small" style="min-width:170px;max-width:300px;overflow-wrap:anywhere">
                 ${fields.map(({label}, i) => values[i] ? `<dt class="muted">${esc(label)}</dt><dd style="margin:0 0 6px;white-space:pre-wrap">${esc(values[i])}</dd>` : "").join("")}
               </dl></details></td>
             </tr>`).join("")}</tbody>
           </table>
         </div>
-        <div id="partnerBatchError" role="alert">${message ? `<div class="note bad">${esc(message)}</div>` : ""}</div>
+        <div id="partnerBatchError" role="alert"></div>
         <div class="row">
-          <button type="button" class="btn accent" id="partnerBatchSave" ${invalid ? "disabled" : ""}>${rows.length}명 일괄 등록</button>
-          <button type="button" class="btn ghost" id="partnerBatchReplace" aria-haspopup="dialog">파일 다시 제출</button>
+          <button type="button" class="btn accent" id="partnerBatchSave" ${invalid ? "disabled" : ""}>${registerLabel}</button>
+          <button type="button" class="btn ghost" id="partnerBatchReplace" aria-haspopup="dialog">파일 다시 선택</button>
           <button type="button" class="btn ghost" id="partnerBatchCancel">취소</button>
         </div>
       </section>`;
@@ -208,6 +217,16 @@ function showPartnerBatchReview(main, fields, rows) {
     const replace = review.querySelector("#partnerBatchReplace");
     const cancel = review.querySelector("#partnerBatchCancel");
     const errorBox = review.querySelector("#partnerBatchError");
+    const issues = review.querySelector("#partnerBatchIssues");
+    let retryPending = false;
+    for (const link of review.querySelectorAll(".partner-batch-issue-links a")) {
+      link.onclick = event => {
+        event.preventDefault();
+        const row = review.querySelector(link.getAttribute("href"));
+        row.focus({preventScroll: true});
+        row.querySelector(".partner-batch-result").scrollIntoView({block: "nearest", inline: "nearest"});
+      };
+    }
     replace.onclick = () => openPartnerFormUpload(main);
     cancel.onclick = () => goView("pool");
     save.onclick = async () => {
@@ -215,6 +234,7 @@ function showPartnerBatchReview(main, fields, rows) {
       save.disabled = replace.disabled = cancel.disabled = true;
       save.textContent = "등록 중…";
       errorBox.innerHTML = "";
+      let failed = false;
       try {
         const result = await db.registerPartnerBatch(batchId, rows.map(row => ({row: row.number, profile: partnerBatchProfile(row.data)})));
         if (result.conflicts?.length) {
@@ -223,22 +243,30 @@ function showPartnerBatchReview(main, fields, rows) {
               ? "추천코드가 변경되었습니다. 코드를 다시 확인해 주세요."
               : "이미 등록된 휴대폰 번호입니다.");
           }
-          if (review.isConnected) draw("검토 이후 등록 상태가 바뀌었습니다. 표시된 행을 다시 확인해 주세요.");
+          if (review.isConnected) draw("검사 이후 등록 정보가 바뀌었습니다");
           return;
         }
         toast(`파트너 ${result.count}명을 등록했습니다.`);
         if (review.isConnected) goView("pool");
       } catch (error) {
-        errorBox.innerHTML = `<div class="note bad">${esc(errMsg(error))}</div>`;
+        failed = true;
+        const rejected = ["invalid_argument", "quota_exceeded", "resource_exhausted"].includes(error?.code);
+        if (!rejected) retryPending = true;
+        errorBox.innerHTML = rejected
+          ? `<div class="note bad">${esc(errMsg(error))}</div>`
+          : '<div class="note bad"><strong>등록 결과를 확인하지 못했습니다.</strong> 연결을 확인한 뒤 이 화면에서 같은 요청을 다시 시도해 주세요.</div>';
       } finally {
-        save.disabled = replace.disabled = cancel.disabled = false;
-        save.textContent = `${rows.length}명 일괄 등록`;
+        if (review.isConnected) {
+          save.disabled = replace.disabled = cancel.disabled = false;
+          save.textContent = retryPending ? "같은 요청 다시 시도" : registerLabel;
+          if (failed && document.activeElement === document.body) save.focus({preventScroll: true});
+        }
       }
     };
+    (issues || review.querySelector(".tablewrap")).focus({preventScroll: !message});
   }
   draw();
   window.scrollTo(0, 0);
-  main.querySelector("#partnerBatchReview").querySelector(".tablewrap").focus({preventScroll: true});
 }
 
 function openPartnerFormUpload(main) {
