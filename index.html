@@ -338,6 +338,8 @@ input:focus,select:focus,textarea:focus{border-color:var(--ink);box-shadow:0 0 0
 .ppgo{width:100%;padding:11px;border:0;border-radius:8px;background:#1d4f8f;color:#fff;font:inherit;font-weight:700;cursor:pointer}.ppgo:disabled{opacity:.6}
 .pperr{color:#c0392b;font-size:13px;min-height:18px;margin-bottom:6px}.ppnote{font-size:12px;color:#889;margin:14px 0 0}
 .ppup[hidden],#ppGate [hidden]{display:none!important}
+.ppinline{display:flex;gap:6px;align-items:center;margin-top:4px}.ppinline input{flex:1;margin-top:0!important;min-width:0}.ppinline .btn{flex:none;white-space:nowrap;min-height:40px}
+.ppnote-sub{font-size:11px;color:#99a}.ppback{font-size:13px;margin:12px 0 0;text-align:center}#ppGate a{color:#1d4f8f}
 .ppwho{display:flex;align-items:center;gap:10px;padding:8px 10px;border-radius:10px;background:rgba(255,255,255,.07);color:#fff;min-width:0}
 .ppwho-i{flex:none;width:30px;height:30px;border-radius:50%;background:#d4861a;color:#14273a;display:grid;place-items:center;font-weight:700;font-size:14px}
 .ppwho-t{display:flex;flex-direction:column;min-width:0;line-height:1.25}
@@ -349,7 +351,7 @@ input:focus,select:focus,textarea:focus{border-color:var(--ink);box-shadow:0 0 0
 .pptabs button{color:#334!important}.pptabs button.on{color:#fff!important}
 .pplogout{margin-top:6px}
 </style>
-<script src="sb-shim.js?v=20261211-sec"></script>
+<script src="sb-shim.js?v=20261215-phone"></script>
 <script>
 "use strict";
 /* ---------- 상수 ---------- */
@@ -964,7 +966,7 @@ function renderProfileForm(m,opt){
      <label class="f"><span>업체명 / 팀명</span><input type="text" name="company" value="${esc(p.company||"")}"></label>
      ${typeof ppEntitySelect==="function"?ppEntitySelect(p):`<label class="f"><span>구분</span><select name="entity">${["개인","팀","법인"].map(r=>`<option ${p.entity===r?"selected":""}>${r}</option>`).join("")}</select></label>`}
      <label class="f"><span>인원 수</span><input type="number" min="1" name="teamSize" value="${esc(p.teamSize||1)}"></label>
-     <label class="f"><span>휴대폰 <b>*</b></span><input type="tel" name="phone" required value="${esc(p.phone||"")}" placeholder="010-0000-0000"></label>
+     <label class="f"><span>휴대폰 <b>*</b></span><input type="tel" name="phone" required value="${esc(p.phone||(isNew&&!opt.offline&&window.PP_VERIFIED_PHONE)||"")}" placeholder="010-0000-0000"></label>
      <label class="f"><span>이메일</span><input type="email" name="email" value="${esc(p.email||"")}"></label>
      ${typeof ppBaseFields==="function"?ppBaseFields(p):`<label class="f"><span>주 활동 지역</span><select name="baseRegion">${REGIONS.map(r=>`<option ${p.baseRegion===r?"selected":""}>${r}</option>`).join("")}</select></label>`}
      <label class="f"><span>경력 (년)</span><input type="number" min="0" name="careerYears" value="${esc(p.careerYears||"")}"></label>

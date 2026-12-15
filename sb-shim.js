@@ -4,6 +4,7 @@
 (function(){
   const CFG = window.PP_CONFIG || {};
   const staffFirstLogin = CFG.staffFirstLogin === true;
+  const phoneVerify = CFG.phoneVerify === true; // 파트너 가입 휴대폰 문자 인증 (pp-signup에 솔라피 시크릿이 있어야 동작)
   const sb = window.supabase.createClient(CFG.url, CFG.key, {auth:{persistSession:true,autoRefreshToken:true}});
   window.ppSupabase = sb;
 
@@ -195,6 +196,8 @@
         <label class="pppw">비밀번호<input name="pw" type="password" required minlength="8" autocomplete="current-password"></label>
         <label class="ppup" hidden>비밀번호 확인<input name="pw2" type="password" minlength="8" autocomplete="new-password"></label>
         <label class="ppup" hidden>접속 코드 <small>담당자에게 받은 코드</small><input name="code" autocomplete="off"></label>
+        ${phoneVerify ? `<label class="ppphone" hidden>휴대폰 번호 <small>본인 확인·중복 가입 방지·비밀번호 찾기에만 씁니다</small><span class="ppinline"><input name="phone" type="tel" inputmode="tel" autocomplete="tel" placeholder="010-0000-0000" maxlength="16"><button class="btn ghost sm" type="button" id="ppSms">인증번호 받기</button></span></label>
+        <label class="ppsms" hidden>문자 인증번호 <small id="ppSmsLeft"></small><input name="sms_code" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}" maxlength="6"></label>` : ""}
         ${staffFirstLogin ? `<label class="ppstaff" hidden>초기 비밀번호<input name="initial_password" type="password" autocomplete="off"></label>
         <label class="ppcode" hidden>회사 메일 인증번호<input name="staff_code" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6,8}" maxlength="8"></label>
         <label class="ppcode" hidden>새 비밀번호 <small>12자 이상</small><input name="new_password" type="password" minlength="12" maxlength="72" autocomplete="new-password"></label>
@@ -203,7 +206,8 @@
         <div id="ppErr" class="pperr" role="alert"></div>
         <button class="ppgo" type="submit">로그인</button>
       </form>
-      <p class="ppnote">비밀번호를 잊으셨으면 아세테크 담당자에게 문의해 주세요.</p>
+      <p class="ppnote">${phoneVerify ? '비밀번호를 잊으셨나요? <a href="#" id="ppForgot">휴대폰으로 비밀번호 찾기</a><br><span class="ppnote-sub">휴대폰 인증 없이 가입한 계정은 아세테크 담당자에게 문의해 주세요.</span>' : "비밀번호를 잊으셨으면 아세테크 담당자에게 문의해 주세요."}</p>
+      ${phoneVerify ? '<p class="ppback" hidden><a href="#" id="ppBack">로그인으로 돌아가기</a></p>' : ""}
     </div></div>`;
   }
   async function invokeGate(name, body, fallback){
@@ -221,7 +225,7 @@
     g.innerHTML = gateHTML();
     const app = document.querySelector(".app");
     if(app) app.inert = true;
-    let mode = initialMode, codeSent = false;
+    let mode = initialMode, codeSent = false, smsSent = false, smsTimer = null;
     const f = g.querySelector("#ppForm"), err = g.querySelector("#ppErr"), go = g.querySelector(".ppgo");
     const copy = g.querySelector(".ppsub"), again = g.querySelector("#ppCodeAgain");
     const tabButtons = [...g.querySelectorAll(".pptabs button")];
@@ -237,28 +241,77 @@
         tab.classList.toggle("on", tab.dataset.t === mode);
         tab.setAttribute("aria-pressed", tab.dataset.t === mode);
       });
+      const reset = mode === "reset";
       toggleFields(".pppw", !staff);
-      toggleFields(".ppup", mode === "up");
+      toggleFields(".ppup", mode === "up" || reset);
+      if(reset) toggleFields(".ppup:has(input[name=code])", false);
+      if(phoneVerify){
+        toggleFields(".ppphone", mode === "up" || reset);
+        toggleFields(".ppsms", (mode === "up" || reset) && smsSent);
+        g.querySelector(".ppback").hidden = !reset;
+        g.querySelector(".pptabs").hidden = reset;
+      }
+      g.querySelectorAll("#ppForm > label:first-of-type").forEach(l => l.hidden = reset);
+      f.elements.email.required = !reset; f.elements.email.disabled = reset;
       toggleFields(".ppstaff", staff);
       toggleFields(".ppcode", staff && codeSent);
       f.elements.email.readOnly = staff && codeSent;
       f.elements.email.type = staff ? "email" : "text";
       f.elements.email.autocomplete = staff ? "email" : "username";
       g.querySelector(".ppEmailLabel").textContent = staff ? "회사 이메일" : "이메일 또는 아이디";
-      f.elements.pw.autocomplete = mode === "up" ? "new-password" : "current-password";
+      f.elements.pw.autocomplete = (mode === "up" || reset) ? "new-password" : "current-password";
+      g.querySelector(".pppw").firstChild.textContent = reset ? "새 비밀번호" : "비밀번호";
       copy.textContent = staff ? (codeSent ? "회사 메일로 받은 인증번호를 입력하고 개인 비밀번호를 설정하세요." : "등록된 회사 이메일과 받은 초기 비밀번호를 입력하세요.")
-        : mode === "up" ? "아세테크 담당자에게 받은 접속 코드로 가입해 주세요." : "시범 운영 중입니다. 이메일로 로그인해 주세요.";
+        : reset ? "가입할 때 인증한 휴대폰 번호로 인증번호를 받아 새 비밀번호를 정하세요."
+        : mode === "up" ? (phoneVerify ? "아세테크 담당자에게 받은 접속 코드와 휴대폰 문자 인증으로 가입해 주세요." : "아세테크 담당자에게 받은 접속 코드로 가입해 주세요.") : "시범 운영 중입니다. 이메일로 로그인해 주세요.";
       g.querySelector(".ppnote").hidden = mode !== "in";
       if(again) again.hidden = !(staff && codeSent);
-      go.textContent = staff ? (codeSent ? "개인 비밀번호 설정" : "인증번호 받기") : mode === "up" ? "계정 만들기" : "로그인";
+      go.textContent = staff ? (codeSent ? "개인 비밀번호 설정" : "인증번호 받기") : reset ? "새 비밀번호 저장" : mode === "up" ? "계정 만들기" : "로그인";
       err.textContent = "";
     }
     tabButtons.forEach(b => b.onclick = () => {
       if(go.disabled) return;
       mode = b.dataset.t;
-      codeSent = false;
+      codeSent = false; resetSms();
       showMode();
     });
+    /* 휴대폰 문자 인증: 인증번호 받기 버튼 (가입·비밀번호 찾기 공용) */
+    function resetSms(){
+      smsSent = false; if(smsTimer){ clearInterval(smsTimer); smsTimer = null }
+      if(phoneVerify){ f.elements.sms_code.value = ""; const b = g.querySelector("#ppSms"); b.disabled = false; b.textContent = "인증번호 받기"; g.querySelector("#ppSmsLeft").textContent = "" }
+    }
+    if(phoneVerify){
+      const smsBtn = g.querySelector("#ppSms"), left = g.querySelector("#ppSmsLeft");
+      g.querySelector("#ppForgot").onclick = e => { e.preventDefault(); if(go.disabled) return; mode = "reset"; resetSms(); showMode(); f.elements.phone.focus() };
+      g.querySelector("#ppBack").onclick = e => { e.preventDefault(); if(go.disabled) return; mode = "in"; resetSms(); showMode() };
+      smsBtn.onclick = async () => {
+        err.textContent = "";
+        const phone = String(f.elements.phone.value || "").trim();
+        if(!phone){ err.textContent = "휴대폰 번호를 입력해 주세요."; f.elements.phone.focus(); return }
+        const body = {action:"send_code", purpose: mode === "reset" ? "reset" : "signup", phone};
+        if(mode === "up"){
+          body.code = String(f.elements.code.value || "").trim();
+          if(!body.code){ err.textContent = "접속 코드를 먼저 입력해 주세요."; f.elements.code.focus(); return }
+        }
+        smsBtn.disabled = true;
+        try{
+          await invokeGate("pp-signup", body, "인증번호를 보내지 못했습니다.");
+          smsSent = true; showMode();
+          copy.textContent = mode === "reset" ? "가입된 번호라면 인증번호 문자가 갑니다. 5분 안에 입력해 주세요." : "인증번호를 보냈습니다. 5분 안에 입력해 주세요.";
+          f.elements.sms_code.focus();
+          // 재발송은 60초 뒤부터 (서버 기준과 같게)
+          let wait = 60, until = Date.now() + 300000;
+          if(smsTimer) clearInterval(smsTimer);
+          const tick = () => {
+            const s = Math.max(0, Math.round((until - Date.now()) / 1000));
+            left.textContent = s ? `남은 시간 ${Math.floor(s/60)}:${String(s%60).padStart(2,"0")}` : "만료됨 · 다시 받아 주세요";
+            if(wait > 0){ wait--; smsBtn.textContent = `다시 받기 (${wait + 1})` } else { smsBtn.disabled = false; smsBtn.textContent = "다시 받기" }
+            if(!s && wait <= 0){ clearInterval(smsTimer); smsTimer = null }
+          };
+          tick(); smsTimer = setInterval(tick, 1000);
+        }catch(x){ err.textContent = x.message; smsBtn.disabled = false }
+      };
+    }
     if(again) again.onclick = () => {
       if(go.disabled) return;
       codeSent = false;
@@ -287,9 +340,24 @@
           showGate("in", "개인 비밀번호를 설정했습니다. 새 비밀번호로 로그인하세요.", email);
           return;
         }
+        if(mode === "reset"){
+          if(o.pw !== o.pw2) throw new Error("비밀번호가 서로 다릅니다.");
+          if(!smsSent) throw new Error("먼저 '인증번호 받기'를 눌러 문자 인증번호를 받아 주세요.");
+          const {data, error} = await sb.functions.invoke("pp-signup", {body:{action:"reset", phone:o.phone, sms_code:String(o.sms_code || "").trim(), password:o.pw}});
+          if(error){ let m; try{ m = (await error.context.json()).error }catch{} throw new Error(m || "비밀번호를 바꾸지 못했습니다.") }
+          if(data?.error) throw new Error(data.error);
+          resetSms();
+          showGate("in", "새 비밀번호를 저장했습니다. 아래 아이디와 새 비밀번호로 로그인해 주세요.", String(data?.email || "").replace(/@asetec\.co\.kr$/i, ""));
+          return;
+        }
         if(mode === "up"){
           if(o.pw !== o.pw2) throw new Error("비밀번호가 서로 다릅니다.");
-          await invokeGate("pp-signup", {email, password:o.pw, code:String(o.code || "").trim()}, "가입하지 못했습니다.");
+          const body = {email, password:o.pw, code:String(o.code || "").trim()};
+          if(phoneVerify){
+            if(!smsSent) throw new Error("휴대폰 번호를 입력하고 '인증번호 받기'를 눌러 주세요.");
+            body.phone = o.phone; body.sms_code = String(o.sms_code || "").trim();
+          }
+          await invokeGate("pp-signup", body, "가입하지 못했습니다.");
         }
         const {error} = await sb.auth.signInWithPassword({email, password:o.pw});
         if(error) throw new Error(/invalid/i.test(error.message) ? "이메일 또는 비밀번호가 맞지 않습니다." : error.message);
@@ -390,6 +458,7 @@
       location.reload(); return false;
     }
     ME = session.user;
+    { const ph = String((ME.app_metadata && ME.app_metadata.pp_phone) || ""); window.PP_VERIFIED_PHONE = /^82\d{9,10}$/.test(ph) ? ("0" + ph.slice(2)).replace(/^(\d{3})(\d{3,4})(\d{4})$/, "$1-$2-$3") : "" }
     try{ const {data} = await sb.rpc("pp_is_admin"); ADMIN = !!data }catch(e){}
     if(!ADMIN){ try{ const {data,error} = await sb.rpc("pp_is_viewer"); viewerChecked = !error && typeof data === "boolean"; VIEWER = data === true }catch(e){} }
     window.PP_VIEWER = VIEWER; // 임원 보기 전용
