@@ -1,4 +1,4 @@
-/* 로그인한 사용자의 계정 설정과 본인 추천코드 */
+/* 로그인한 사용자의 계정 설정 (추천코드 안내는 2026-12-15 추천코드 폐지로 제거) */
 function openAccountSettings(){
   const panel=openDrawer("내 계정 설정","");
   const email=esc(user.email()||"");
@@ -17,13 +17,9 @@ function openAccountSettings(){
       <p data-password-status role="status" class="small" style="margin:0" hidden></p>
     </form>`:`<p class="muted" style="margin:0">${browse?"공용 임원 열람 계정의 비밀번호는 아세테크 담당자에게 문의해 주세요.":"계정 권한을 확인할 수 없습니다. 다시 로그인해 주세요."}</p>`}
   </div>
-  <div class="panel stack">
-    <h2>본인 추천코드</h2>
-    <div class="stack" data-own-referral aria-live="polite"></div>
-  </div>`;
+`;
   const form=panel.querySelector("[data-password-form]");
   if(form) form.addEventListener("submit", submitAccountPassword);
-  renderOwnReferral(panel.querySelector("[data-own-referral]"));
 }
 
 async function submitAccountPassword(event){
@@ -71,48 +67,3 @@ async function submitAccountPassword(event){
   }
 }
 
-async function renderOwnReferral(panel){
-  const say=text=>{
-    const message=document.createElement("p");
-    message.className="small muted";
-    message.style.margin="0";
-    message.textContent=text;
-    panel.replaceChildren(message);
-  };
-  if(isAdmin) return say("직원 추천코드는 설정의 추천인 관리에서 확인해 주세요.");
-  if(staffRole) return say("직원 추천코드는 아세테크 담당자에게 문의해 주세요.");
-  if(browse || !uid) return say("추천코드는 승인된 파트너에게 발급됩니다.");
-
-  const partnerId=uid;
-  say("추천코드를 확인 중입니다.");
-  try{
-    const approval=(await db.doc("approvals/"+partnerId).get()).data();
-    if(approval?.status!=="승인") return say("가입 승인 후 본인 추천코드가 표시됩니다.");
-    const code=approval.refCode;
-    if(!code) return say("발급된 추천코드가 없습니다. 아세테크 담당자에게 문의해 주세요.");
-    const referral=(await db.doc("refcodes/"+code).get()).data();
-    if(referral?.uid!==partnerId || referral.kind!=="partner" || referral.active===false){
-      return say("사용 가능한 본인 추천코드가 없습니다. 아세테크 담당자에게 문의해 주세요.");
-    }
-    panel.innerHTML=`<div class="row">
-      <span class="code" data-referral-code>${esc(code)}</span>
-      <button type="button" class="btn sm" data-copy-referral>추천코드 복사</button>
-    </div>
-    <p class="small muted" style="margin:0">가입할 분에게 코드를 전달하세요. 가입 신청을 받으면 아세테크가 추천 사실을 확인한 뒤 승인합니다.</p>`;
-    panel.querySelector("[data-copy-referral]").addEventListener("click",async ()=>{
-      try{
-        await navigator.clipboard.writeText(code);
-        toast("추천코드를 복사했습니다.");
-      }catch{
-        const range=document.createRange();
-        range.selectNodeContents(panel.querySelector("[data-referral-code]"));
-        const selection=window.getSelection();
-        selection.removeAllRanges();
-        selection.addRange(range);
-        toast("선택된 추천코드를 직접 복사해 주세요.");
-      }
-    });
-  }catch{
-    say("추천코드를 확인하지 못했습니다. 잠시 후 다시 시도해 주세요.");
-  }
-}
