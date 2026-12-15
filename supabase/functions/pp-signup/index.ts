@@ -32,6 +32,13 @@ const SOLAPI_KEY = Deno.env.get("SOLAPI_API_KEY") || "";
 const SOLAPI_SECRET = Deno.env.get("SOLAPI_API_SECRET") || "";
 const SOLAPI_SENDER = (Deno.env.get("SOLAPI_SENDER") || "").replace(/\D/g, "");
 const smsReady = !!(SOLAPI_KEY && SOLAPI_SECRET && SOLAPI_SENDER);
+// 설정이 빠졌을 때 어느 이름이 없는지만 알려줌 (값은 절대 노출하지 않음)
+const smsMissing = [["SOLAPI_API_KEY", SOLAPI_KEY], ["SOLAPI_API_SECRET", SOLAPI_SECRET], ["SOLAPI_SENDER", SOLAPI_SENDER]]
+  .filter(([, v]) => !v).map(([k]) => k);
+const smsNotReady = () => {
+  console.error("sms not configured, missing:", smsMissing.join(","));
+  return json({ error: `문자 인증 준비 중입니다. 아세테크 담당자에게 문의해 주세요. (설정 확인: ${smsMissing.join(", ")} 없음)` }, 503);
+};
 const PEPPER = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") || "";
 
 const admin = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!, {
@@ -129,7 +136,7 @@ Deno.serve(async (req) => {
 
   /* ---------- 인증번호 발송 ---------- */
   if (action === "send_code") {
-    if (!smsReady) return json({ error: "문자 인증 준비 중입니다. 아세테크 담당자에게 문의해 주세요." }, 503);
+    if (!smsReady) return smsNotReady();
     const purpose = body.purpose === "reset" ? "reset" : "signup";
     const phone = normPhone(body.phone);
     if (!phone) return json({ error: "휴대폰 번호를 확인해 주세요. (예: 010-1234-5678)" }, 400);
@@ -185,7 +192,7 @@ Deno.serve(async (req) => {
 
   /* ---------- 비밀번호 재설정 ---------- */
   if (action === "reset") {
-    if (!smsReady) return json({ error: "문자 인증 준비 중입니다. 아세테크 담당자에게 문의해 주세요." }, 503);
+    if (!smsReady) return smsNotReady();
     const phone = normPhone(body.phone);
     const password = String(body.password || "");
     if (!phone) return json({ error: "휴대폰 번호를 확인해 주세요." }, 400);
