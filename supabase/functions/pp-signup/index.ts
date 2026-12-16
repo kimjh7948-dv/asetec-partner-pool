@@ -98,7 +98,9 @@ async function sendSms(phone: string, text: string): Promise<boolean> {
 
 async function accessCodeOk(code: string): Promise<boolean> {
   const { data: gate } = await admin.from("gate").select("access_code").eq("id", 1).maybeSingle();
-  return !!(gate && code && gate.access_code === code);
+  // 휴대폰 자동 대문자 해제·띄어쓰기 때문에 틀리는 일이 많아 대소문자·공백은 무시하고 비교
+  const norm = (v: string) => String(v || "").replace(/\s+/g, "").toUpperCase();
+  return !!(gate && code && norm(gate.access_code) === norm(code));
 }
 async function phoneOwner(phone: string): Promise<string | null> {
   const { data } = await admin.from("pp_phone_accounts").select("user_id").eq("phone", phone).maybeSingle();
