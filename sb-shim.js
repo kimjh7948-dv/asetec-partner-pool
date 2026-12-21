@@ -198,7 +198,7 @@
         <label><span class="ppEmailLabel">이메일 또는 아이디</span><input name="email" type="text" required autocomplete="username"></label>
         <label class="pppw">비밀번호<input name="pw" type="password" required minlength="8" autocomplete="current-password"></label>
         <label class="ppup" hidden>비밀번호 확인<input name="pw2" type="password" minlength="8" autocomplete="new-password"></label>
-        <label class="ppup" hidden>접속 코드 <small>담당자에게 받은 코드</small><input name="code" autocomplete="off"></label>
+        ${phoneVerify ? "" : '<label class="ppup" hidden>접속 코드 <small>담당자에게 받은 코드</small><input name="code" autocomplete="off"></label>'}
         ${phoneVerify ? `<label class="ppphone" hidden>휴대폰 번호 <small>본인 확인·중복 가입 방지·비밀번호 찾기에만 씁니다</small><span class="ppinline"><input name="phone" type="tel" inputmode="tel" autocomplete="tel" placeholder="010-0000-0000" maxlength="16"><button class="btn ghost sm" type="button" id="ppSms">인증번호 받기</button></span></label>
         <label class="ppsms" hidden>문자 인증번호 <small id="ppSmsLeft"></small><input name="sms_code" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}" maxlength="6"></label>` : ""}
         ${staffFirstLogin ? `<label class="ppstaff" hidden>초기 비밀번호<input name="initial_password" type="password" autocomplete="off"></label>
@@ -273,7 +273,7 @@
       if(oneIdLogin) toggleFields(".ppone", oneChange);
       g.querySelector(".pptabs").hidden = reset || oneChange;
       toggleFields(".ppup", mode === "up" || reset);
-      if(reset) toggleFields(".ppup:has(input[name=code])", false);
+      if(reset && !phoneVerify) toggleFields(".ppup:has(input[name=code])", false);
       if(phoneVerify){
         toggleFields(".ppphone", mode === "up" || reset);
         toggleFields(".ppsms", (mode === "up" || reset) && smsSent);
@@ -292,7 +292,7 @@
       copy.textContent = oneChange ? "처음 로그인하셨습니다. 앞으로 위키와 파트너풀에 함께 쓸 새 비밀번호를 정해 주세요."
         : staff ? (codeSent ? "회사 메일로 받은 인증번호를 입력하고 개인 비밀번호를 설정하세요." : "등록된 회사 이메일과 받은 초기 비밀번호를 입력하세요.")
         : reset ? "가입할 때 인증한 휴대폰 번호로 인증번호를 받아 새 비밀번호를 정하세요."
-        : mode === "up" ? (phoneVerify ? "아세테크 담당자에게 받은 접속 코드와 휴대폰 문자 인증으로 가입해 주세요." : "아세테크 담당자에게 받은 접속 코드로 가입해 주세요.")
+        : mode === "up" ? (phoneVerify ? "협력 파트너는 휴대폰 문자 인증으로 가입합니다. 아세테크 직원은 가입하지 않고 [로그인]으로 들어옵니다." : "아세테크 담당자에게 받은 접속 코드로 가입해 주세요.")
         : oneIdLogin ? "아세테크 직원은 회사 메일과 위키(ONE ID) 비밀번호로 로그인합니다." : "시범 운영 중입니다. 이메일로 로그인해 주세요.";
       g.querySelector(".ppnote").hidden = mode !== "in";
       if(again) again.hidden = !(staff && codeSent);
@@ -319,7 +319,7 @@
         const phone = String(f.elements.phone.value || "").trim();
         if(!phone){ err.textContent = "휴대폰 번호를 입력해 주세요."; f.elements.phone.focus(); return }
         const body = {action:"send_code", purpose: mode === "reset" ? "reset" : "signup", phone};
-        if(mode === "up"){
+        if(mode === "up" && f.elements.code){
           body.code = String(f.elements.code.value || "").trim();
           if(!body.code){ err.textContent = "접속 코드를 먼저 입력해 주세요."; f.elements.code.focus(); return }
         }
@@ -398,6 +398,7 @@
         }
         if(mode === "up"){
           if(o.pw !== o.pw2) throw new Error("비밀번호가 서로 다릅니다.");
+          if(/@asetec\.co\.kr$/.test(email)) throw new Error("아세테크 직원은 가입하지 않고 [로그인]에서 회사 메일과 위키 비밀번호로 들어옵니다.");
           const body = {email, password:o.pw, code:String(o.code || "").trim()};
           if(phoneVerify){
             if(!smsSent) throw new Error("휴대폰 번호를 입력하고 '인증번호 받기'를 눌러 주세요.");

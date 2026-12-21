@@ -1,8 +1,9 @@
-// 파트너 가입 (접속 코드 + 휴대폰 문자 인증) / 비밀번호 분실 시 문자로 재설정
+// 파트너 가입 (휴대폰 문자 인증. 문자 설정이 없을 때만 접속 코드) / 비밀번호 분실 시 문자로 재설정
+// 2026-12-21: 문자 인증이 켜져 있으면 접속 코드를 묻지 않음. 회사 메일(@asetec.co.kr)은 가입 불가(직원은 ONE ID 로그인).
 //
 // 동작(action):
-//   (없음)      가입. 접속 코드 확인 → (문자 설정이 있으면) 휴대폰 인증번호 확인 → 계정 생성
-//   send_code  인증번호 문자 발송. purpose = "signup"(접속 코드 필요) | "reset"
+//   (없음)      가입. (문자 설정이 있으면) 휴대폰 인증번호 확인, 없으면 접속 코드 확인 → 계정 생성
+//   send_code  인증번호 문자 발송. purpose = "signup" | "reset"
 //   reset      휴대폰 인증번호 확인 → 새 비밀번호 저장
 //
 // 문자 발송: 솔라피(SOLAPI). 아래 3개 시크릿이 모두 있어야 휴대폰 인증이 켜집니다.
@@ -154,7 +155,8 @@ Deno.serve(async (req) => {
 
     let sendTo = true; // 재설정: 가입되지 않은 번호면 실제로 보내지 않음(가입 여부를 알려주지 않기 위해 응답은 같게)
     if (purpose === "signup") {
-      if (!await accessCodeOk(String(body.code || "").trim())) {
+      // 2026-12-21 이사님 결정: 휴대폰 문자 인증이 켜져 있으면 접속 코드 없이 가입 (가입 후 관리자 승인 전에는 본인 신청서만 보임)
+      if (!smsReady && !await accessCodeOk(String(body.code || "").trim())) {
         await sleep(800);
         return json({ error: "접속 코드가 맞지 않습니다. 아세테크 담당자에게 확인해 주세요." }, 403);
       }
@@ -228,7 +230,10 @@ Deno.serve(async (req) => {
   const code = String(body.code || "").trim();
   if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email) || email.length > 254) return json({ error: "이메일 형식을 확인해 주세요." }, 400);
   if (password.length < 8 || new TextEncoder().encode(password).length > 72) return json({ error: "비밀번호는 8자 이상으로 정해 주세요." }, 400);
-  if (!await accessCodeOk(code)) {
+  if (/@asetec\.co\.kr$/.test(email)) {
+    return json({ error: "아세테크 직원은 가입하지 않고 [로그인]에서 회사 메일과 위키 비밀번호로 들어옵니다." }, 400);
+  }
+  if (!smsReady && !await accessCodeOk(code)) {
     await sleep(800);
     return json({ error: "접속 코드가 맞지 않습니다. 아세테크 담당자에게 확인해 주세요." }, 403);
   }

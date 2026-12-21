@@ -416,7 +416,7 @@ function ppOpenCand(id){ppSync();
     try{await db.doc("cands/"+id).update({log,lastAt:Date.now(),status:c.status==="발굴"?"접촉":c.status});toast("기록했습니다.");closeDrawer();setTimeout(()=>ppOpenCand(id),50)}catch(x){toast(errMsg(x))}};
   const inv=$("#ppInvite");
   if(inv){const draw=()=>{const code=$("#ppRef").value;const url=location.origin+location.pathname;
-      $("#ppInviteText").value=`[아세테크 협력 파트너 풀 안내]\n${c.name} 담당자님, 통화로 말씀드린 아세테크 협력 파트너 등록 안내입니다.\n아래 주소에서 가입 신청 후 직무·출동 가능 권역을 입력해 주시면, 현장 조건이 맞을 때 먼저 연락드립니다.\n${url}\n추천코드: ${code||"(담당자에게 문의)"}\n가입 접속 코드는 담당자가 따로 알려 드립니다.\n※ 이 안내는 참여 의사를 확인한 분께만 드립니다.`};
+      $("#ppInviteText").value=`[아세테크 협력 파트너 풀 안내]\n${c.name} 담당자님, 통화로 말씀드린 아세테크 협력 파트너 등록 안내입니다.\n아래 주소에서 가입 신청 후 직무·출동 가능 권역을 입력해 주시면, 현장 조건이 맞을 때 먼저 연락드립니다.\n${url}\n가입은 [처음 가입]에서 휴대폰 문자 인증으로 하시고, 신청서 추천인 칸에 소개한 담당자 이름을 적어 주세요.\n※ 이 안내는 참여 의사를 확인한 분께만 드립니다.`};
     draw();$("#ppRef").onchange=draw;
     inv.onclick=async()=>{const t=$("#ppInviteText");try{await navigator.clipboard.writeText(t.value);toast("안내문을 복사했습니다.")}catch(x){t.select();toast("안내문을 선택했습니다. 복사해 주세요.")}
       if(["발굴","접촉","검증"].includes(c.status)){try{await db.doc("cands/"+id).update({status:"초대",lastAt:Date.now()})}catch(x){}}}}
