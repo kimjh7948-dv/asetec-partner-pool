@@ -15,7 +15,7 @@ function openAccountSettings(){
       <label class="f"><span>새 비밀번호 확인</span><input name="confirmation" type="password" autocomplete="new-password" required></label>
       <div class="row"><button class="btn" type="submit">비밀번호 변경</button></div>
       <p data-password-status role="status" class="small" style="margin:0" hidden></p>
-    </form>`:`<p class="muted" style="margin:0">${browse?"공용 임원 열람 계정의 비밀번호는 아세테크 담당자에게 문의해 주세요.":"계정 권한을 확인할 수 없습니다. 다시 로그인해 주세요."}</p>`}
+    </form>`:user.oneId&&user.oneId()?`<p class="muted" style="margin:0">회사 계정(ONE ID)으로 로그인하셨습니다. 비밀번호는 위키와 같이 쓰며, 바꾸려면 위키 로그인 화면에서 바꾸거나 ONE ID 관리자에게 재설정을 요청해 주세요.</p>`:`<p class="muted" style="margin:0">${browse?"공용 임원 열람 계정의 비밀번호는 아세테크 담당자에게 문의해 주세요.":"계정 권한을 확인할 수 없습니다. 다시 로그인해 주세요."}</p>`}
   </div>
 `;
   const form=panel.querySelector("[data-password-form]");

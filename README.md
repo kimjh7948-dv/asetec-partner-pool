@@ -17,6 +17,48 @@
 - 휴대폰 인증 없이 가입한 기존 계정은 문자 재설정 대상이 아닙니다(관리자가 재설정).
 - **회사 나스 경유 (2026-12-21)**: 솔라피는 문자 발송 권한을 '허용 IP'가 등록된 키에만 줍니다. Supabase Edge Function은 고정 IP가 없어서, 서명은 함수에서 만들고 요청은 회사 나스의 `pp-sms` 중계기(`nas/sms-relay.mjs`, 경로 `/sms-relay/send`)가 솔라피로 전달합니다. 솔라피에는 회사 공인 IP를 등록합니다. 시크릿 `SMS_RELAY_URL`(예: `https://aseon.synology.me:18445/sms-relay/send`)과 `SMS_RELAY_TOKEN`(나스 compose의 `RELAY_TOKEN`과 같은 값)이 있으면 중계기로, 없으면 솔라피로 직접 보냅니다. 나스에는 솔라피 Secret을 두지 않습니다. 회사 공인 IP가 바뀌면 솔라피 허용 IP도 바꿔야 합니다.
 
+### 직원 ONE ID 로그인 (2026-12-21, ONEID-017)
+
+- 직원(회사 메일)은 **위키와 같은 회사 계정(ONE ID) 비밀번호**로 로그인합니다. 처음이면 ONE ID 초기 비밀번호로 들어와 바로 새 비밀번호를 정하고, 그 비밀번호를 위키와 같이 씁니다. 파트너는 지금처럼 이메일·비밀번호(휴대폰 인증)로 로그인합니다.
+- 흐름: 로그인 화면 → 같은 주소의 `/oneid-login/sign-in`(나스 `pp-oneid` 중계기, `nas/oneid-relay.mjs`) → ONE ID `/api/v1/authenticate` → 허용이면 Edge Function `pp-oneid-session`이 파트너풀 로그인 정보를 발급 → 화면이 `setSession` 후 새로고침.
+- 대상: 파트너풀에 이미 있는 직원 계정(viewers·admins)만. 없으면 "파트너풀 계정이 없습니다" 안내. 공용 계정 `asetec@`은 기존 로그인.
+- ONE ID에서 **비활성·거부·퇴사**되면 중계기가 5분 안에 파트너풀 계정을 잠급니다(이후 로그인 갱신 불가, 다시 허용되면 다음 ONE ID 로그인 때 풀림).
+- 처음 ONE ID로 로그인한 직원 계정의 파트너풀 비밀번호는 무작위 값으로 바뀝니다(관리자 계정 제외). 남은 직원 계정은 `supabase/oneid-cutover.sql`로 한 번에 바꿉니다.
+- 중계기가 없는 주소(GitHub Pages 등)에서는 화면이 기존 비밀번호 로그인으로 동작합니다.
+- 비밀번호 변경: ONE ID 로그인 계정은 '내 계정 설정'에서 바꾸지 않고 위키(ONE ID) 쪽에서 바꿉니다.
+
+켜는 순서
+1. ONE ID: 프로그램 `partnerpool` 등록 → 자격 증명(토큰) 발급 → `one-id.env`의 `ONE_ID_STATUS_ONLY_APPS=wiki,partnerpool` → 프로젝트 [빌드]. ('활성' 직원이면 허용, 위키와 같은 기준)
+2. Supabase: 시크릿 `PP_ONEID_RELAY_TOKEN`(32자 이상 무작위) 등록 → `pp-oneid-session` 함수를 **JWT 검증 없이** 배포 (`supabase functions deploy pp-oneid-session --no-verify-jwt`).
+3. 나스 `/volume1/실행/partner-pool-site/compose.yaml`에 서비스 추가 + `pp-web` nginx에 경로 추가:
+```yaml
+  pp-oneid:
+    image: node:22-alpine
+    restart: unless-stopped
+    read_only: true
+    security_opt: [no-new-privileges:true]
+    volumes: ["./site:/site:ro"]
+    environment:
+      ONE_ID_URL: http://192.168.0.143:18100
+      ONE_ID_APP_TOKEN: "<1번 토큰>"
+      PP_SESSION_URL: https://qpftynciwbzydthseyys.supabase.co/functions/v1/pp-oneid-session
+      RELAY_TOKEN: "<2번 PP_ONEID_RELAY_TOKEN과 같은 값>"
+      RELAY_ORIGINS: https://aseon.synology.me:18445,http://192.168.0.143:18090
+    command: ["sh", "-c", "while true; do node /site/nas/oneid-relay.mjs; sleep 5; done"]
+```
+```nginx
+    location ^~ /oneid-login/ {
+        resolver 127.0.0.11 valid=30s;
+        set $oneid http://pp-oneid:8788;
+        proxy_pass $oneid;
+        proxy_read_timeout 20s;
+        client_max_body_size 4k;
+    }
+```
+4. 직원 1명으로 로그인 확인 → `supabase/oneid-cutover.sql` 실행(남은 직원 계정의 공통 초기 비밀번호 무효화, 결과 `still_default = 0`).
+
+되돌리기: `config.js`의 `oneIdLogin`을 지우면 화면이 즉시 기존 로그인으로 돌아갑니다(나스 동기화 1분). 이미 무작위로 바뀐 직원 비밀번호는 관리자 화면 '비밀번호 재설정'으로 개별 지정합니다.
+
 ### 내 계정 설정
 
 로그인 후 `내 계정 설정`에서 현재 비밀번호와 새 비밀번호를 입력해 개인 비밀번호를 변경합니다. 공용 임원 열람 계정의 비밀번호 변경은 운영 담당자가 처리합니다.
@@ -94,4 +136,4 @@
 
 ## 직원 계정 (관리자 → 설정 → 직원 계정)
 
-관리자가 아이디·이름·비밀번호·권한(관리자/보기 전용/평가자/열람자/파트너)을 정해 바로 계정을 만듭니다. 회사 메일을 아이디로 쓰고 초기 비밀번호는 기본 `asetec0000`이며, 여러 명을 한 줄에 한 명씩 붙여 넣어 한 번에 만들 수 있습니다. "첫 로그인 때 새 비밀번호" 표시(app_metadata.pp_must_change)가 있으면 로그인 직후 새 비밀번호를 정해야 업무 화면이 열립니다. 접속 코드나 메일 인증이 필요 없습니다. 아이디만 넣으면 `@asetec.co.kr`이 붙습니다. 같은 화면에서 권한 변경, 비밀번호 재설정, 삭제를 할 수 있습니다. 처리는 Edge Function `pp-admin-account`(호출자가 관리자인지 확인)가 합니다. 외부 파트너 가입은 기존처럼 접속 코드가 필요합니다.
+관리자가 아이디·이름·비밀번호·권한(관리자/보기 전용/평가자/열람자/파트너)을 정해 바로 계정을 만듭니다. 회사 메일을 아이디로 쓰고, 비밀번호 칸에는 무작위 값이 채워지며(공통 초기 비밀번호 없음), 여러 명을 한 줄에 한 명씩 붙여 넣어 한 번에 만들 수 있습니다. "첫 로그인 때 새 비밀번호" 표시(app_metadata.pp_must_change)가 있으면 로그인 직후 새 비밀번호를 정해야 업무 화면이 열립니다. 접속 코드나 메일 인증이 필요 없습니다. 아이디만 넣으면 `@asetec.co.kr`이 붙습니다. 같은 화면에서 권한 변경, 비밀번호 재설정, 삭제를 할 수 있습니다. 처리는 Edge Function `pp-admin-account`(호출자가 관리자인지 확인)가 합니다. 외부 파트너 가입은 기존처럼 접속 코드가 필요합니다.

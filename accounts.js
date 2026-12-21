@@ -23,18 +23,18 @@
         <div class="grid2" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:10px">
           <label class="f"><span>아이디 (회사 메일)</span><input name="id" required placeholder="예: hong@asetec.co.kr"></label>
           <label class="f"><span>이름</span><input name="name" placeholder="예: 홍길동"></label>
-          <label class="f"><span>비밀번호 (8자 이상)</span><input name="password" type="text" minlength="8" required autocomplete="new-password" value="asetec0000"></label>
+          <label class="f"><span>비밀번호 (8자 이상)</span><input name="password" type="text" minlength="8" required autocomplete="new-password" data-gen></label>
           <label class="f"><span>권한</span>${roleSelect("role","viewer")}</label>
         </div>
         <label class="small"><input type="checkbox" name="mc" checked> 첫 로그인 때 새 비밀번호를 정하게 하기</label>
         <div class="row"><button class="btn" type="submit">계정 만들기</button><span id="acMsg" class="small" role="status"></span></div>
-        <p class="small muted" style="margin:0">회사 메일 주소가 로그인 아이디가 됩니다(@ 없이 넣으면 @asetec.co.kr이 붙습니다). 초기 비밀번호는 asetec0000이 기본이고, 직원은 첫 로그인 때 본인 비밀번호로 바꿔야 업무 화면이 열립니다.</p>
+        <p class="small muted" style="margin:0">회사 메일 주소가 로그인 아이디가 됩니다(@ 없이 넣으면 @asetec.co.kr이 붙습니다). 회사 메일(직원) 계정은 위키와 같은 회사 계정(ONE ID) 비밀번호로 로그인하므로 여기서 정한 비밀번호는 쓰이지 않습니다. 비밀번호 칸에는 매번 무작위 값이 채워집니다(파트너 계정은 이 값을 따로 전달).</p>
       </form></div>
      <div class="panel stack"><h2>여러 명 한 번에 만들기</h2>
       <form id="acBulk" class="stack" autocomplete="off">
         <label class="f"><span>한 줄에 한 명: 회사메일, 이름 (이름은 생략 가능)</span><textarea name="lines" rows="6" placeholder="hong@asetec.co.kr, 홍길동&#10;kim@asetec.co.kr, 김철수"></textarea></label>
         <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:10px">
-          <label class="f"><span>초기 비밀번호</span><input name="password" type="text" minlength="8" required value="asetec0000"></label>
+          <label class="f"><span>초기 비밀번호</span><input name="password" type="text" minlength="8" required data-gen></label>
           <label class="f"><span>권한 (모두 같게)</span>${roleSelect("role","viewer")}</label>
         </div>
         <label class="small"><input type="checkbox" name="mc" checked> 첫 로그인 때 새 비밀번호를 정하게 하기</label>
@@ -44,10 +44,11 @@
      <div class="panel stack"><div class="row" style="justify-content:space-between"><h2 style="margin:0">계정 목록</h2>
        <label class="small"><input type="checkbox" id="acShowP"${showPartners?" checked":""}> 파트너 계정도 보기</label></div>
        <div id="acList"><p class="muted small">불러오는 중…</p></div></div>`;
+    fillRandom(m);
     const f=$("#acNew");
     f.onsubmit=async e=>{
       e.preventDefault();const o=Object.fromEntries(new FormData(f));const msg=$("#acMsg");msg.textContent="만드는 중…";
-      try{const r=await call({action:"create",id:o.id,name:o.name,password:o.password,role:o.role,must_change:!!o.mc});msg.textContent="";toast(`계정을 만들었습니다: ${short(r.email)}`);f.reset();f.role.value="viewer";load()}
+      try{const r=await call({action:"create",id:o.id,name:o.name,password:o.password,role:o.role,must_change:!!o.mc});msg.textContent="";toast(`계정을 만들었습니다: ${short(r.email)}`);f.reset();fillRandom(f);f.role.value="viewer";load()}
       catch(err){msg.textContent=err.message}
     };
     const fb=$("#acBulk");
@@ -65,6 +66,9 @@
     $("#acShowP").onchange=e=>{showPartners=e.target.checked;draw()};
     load();
   };
+  /* 공통 초기 비밀번호를 쓰지 않도록 칸마다 무작위 값(12자) 채움 */
+  function randomPw(){const c="ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789",b=crypto.getRandomValues(new Uint8Array(12));return Array.from(b,x=>c[x%c.length]).join("")}
+  function fillRandom(root){root.querySelectorAll("input[data-gen]").forEach(i=>{i.value=randomPw()})}
   async function load(){
     try{cache=await call({action:"list"})}catch(e){const el=$("#acList");if(el)el.innerHTML=`<p class="small" style="color:#c0392b">${esc(e.message)}</p>`;return}
     draw();
@@ -89,9 +93,10 @@
   function pwForm(email){
     const p=openDrawer("비밀번호 재설정","");
     p.innerHTML=`<form class="panel stack" id="acPw"><p style="margin:0"><b>${esc(short(email))}</b>의 새 비밀번호를 정합니다.</p>
-      <label class="f"><span>새 비밀번호 (8자 이상)</span><input name="password" type="text" minlength="8" required autocomplete="new-password" value="asetec0000"></label>
+      <label class="f"><span>새 비밀번호 (8자 이상)</span><input name="password" type="text" minlength="8" required autocomplete="new-password" data-gen></label>
       <label class="small"><input type="checkbox" name="mc" checked> 다음 로그인 때 새 비밀번호를 정하게 하기</label>
       <div class="row"><button class="btn" type="submit">바꾸기</button></div></form>`;
+    fillRandom(p);
     p.querySelector("#acPw").onsubmit=async e=>{e.preventDefault();try{await call({action:"reset_password",email,password:e.target.password.value,must_change:e.target.mc.checked});toast("비밀번호를 바꿨습니다.");closeDrawer()}catch(err){toast(err.message)}};
   }
   function delForm(email){

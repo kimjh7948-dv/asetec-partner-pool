@@ -5,6 +5,8 @@
   const CFG = window.PP_CONFIG || {};
   const staffFirstLogin = CFG.staffFirstLogin === true;
   const phoneVerify = CFG.phoneVerify === true; // 파트너 가입 휴대폰 문자 인증 (pp-signup에 솔라피 시크릿이 있어야 동작)
+  /* 직원 ONE ID 로그인: 회사 메일은 위키와 같은 ONE ID 비밀번호로 로그인 (회사 나스 /oneid-login 중계기) */
+  const oneIdLogin = typeof CFG.oneIdLogin === "string" && CFG.oneIdLogin.startsWith("/") ? CFG.oneIdLogin.replace(/\/+$/, "") : "";
   const sb = window.supabase.createClient(CFG.url, CFG.key, {auth:{persistSession:true,autoRefreshToken:true}});
   window.ppSupabase = sb;
 
@@ -162,7 +164,8 @@
   }
   /* 개인 계정(보기 전용 직원 포함)은 본인 비밀번호 변경 가능. 여러 명이 쓰는 공용 계정만 막음 */
   const SHARED_ACCOUNTS = ["asetec@asetec.co.kr"];
-  const canChangePw = () => !!ME?.email && (ADMIN || (viewerChecked && !SHARED_ACCOUNTS.includes(String(ME.email).toLowerCase())));
+  const isOneId = () => ME?.app_metadata?.pp_oneid === true;
+  const canChangePw = () => !!ME?.email && !isOneId() && (ADMIN || (viewerChecked && !SHARED_ACCOUNTS.includes(String(ME.email).toLowerCase())));
   async function changePassword(currentPassword, newPassword){
     if(!canChangePw()) throw {code:"account_read_only"};
     const {data:{session}, error:sessionError} = await sb.auth.getSession();
@@ -178,7 +181,7 @@
   }
   const db = {doc: docRef, collection: p => collRef(p), createOfflinePartner, registerPartnerBatch, staffingAction, settlementAction, adminAttention, staffingAlerts, staffingAlertContacts, staffingEmailLink};
   const user = {id: async () => ME && ME.id, canEdit: async () => ADMIN, staff: async () => STAFF, email: () => ME && ME.email, changePassword,
-    canChangePassword: () => canChangePw()};
+    canChangePassword: () => canChangePw(), oneId: () => isOneId()};
   const downloads = {save: async ({filename, data, mimeType}) => {
     const blob = new Blob(["﻿" + data], {type: mimeType || "text/csv;charset=utf-8"});
     const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = filename; document.body.appendChild(a); a.click();
@@ -189,7 +192,7 @@
   function gateHTML(){
     return `<div class="ppgate"><div class="ppbox">
       <div class="pplogo">ASETEC</div><h2>아세테크 협력 파트너 풀</h2>
-      <p class="ppsub">시범 운영 중입니다. 이메일로 로그인해 주세요.</p>
+      <p class="ppsub">${oneIdLogin ? "아세테크 직원은 회사 메일과 위키(ONE ID) 비밀번호로 로그인합니다." : "시범 운영 중입니다. 이메일로 로그인해 주세요."}</p>
       <div class="pptabs${staffFirstLogin ? " staff-first-login" : ""}" role="group" aria-label="계정 메뉴"><button type="button" data-t="in" aria-pressed="true">로그인</button><button type="button" data-t="up" aria-pressed="false">처음 가입</button>${staffFirstLogin ? '<button type="button" data-t="staff" aria-pressed="false">직원 첫 로그인</button>' : ""}</div>
       <form id="ppForm">
         <label><span class="ppEmailLabel">이메일 또는 아이디</span><input name="email" type="text" required autocomplete="username"></label>
@@ -203,12 +206,36 @@
         <label class="ppcode" hidden>새 비밀번호 <small>12자 이상</small><input name="new_password" type="password" minlength="12" maxlength="72" autocomplete="new-password"></label>
         <label class="ppcode" hidden>새 비밀번호 확인<input name="confirm_password" type="password" minlength="12" maxlength="72" autocomplete="new-password"></label>
         <button class="btn ghost sm" type="button" id="ppCodeAgain" hidden>인증번호 다시 받기</button>` : ""}
+        ${oneIdLogin ? `<label class="ppone" hidden>새 비밀번호 <small>8자 이상 · 위키와 같이 씁니다</small><input name="one_new" type="password" minlength="8" autocomplete="new-password"></label>
+        <label class="ppone" hidden>새 비밀번호 확인<input name="one_confirm" type="password" minlength="8" autocomplete="new-password"></label>` : ""}
         <div id="ppErr" class="pperr" role="alert"></div>
         <button class="ppgo" type="submit">로그인</button>
       </form>
-      <p class="ppnote">${phoneVerify ? '비밀번호를 잊으셨나요? <a href="#" id="ppForgot">휴대폰으로 비밀번호 찾기</a><br><span class="ppnote-sub">휴대폰 인증 없이 가입한 계정은 아세테크 담당자에게 문의해 주세요.</span>' : "비밀번호를 잊으셨으면 아세테크 담당자에게 문의해 주세요."}</p>
+      <p class="ppnote">${oneIdLogin ? "직원: 비밀번호는 위키(ONE ID)와 같습니다. 잊으셨으면 ONE ID 관리자에게 재설정을 요청해 주세요.<br>" : ""}${phoneVerify ? '비밀번호를 잊으셨나요? <a href="#" id="ppForgot">휴대폰으로 비밀번호 찾기</a><br><span class="ppnote-sub">휴대폰 인증 없이 가입한 계정은 아세테크 담당자에게 문의해 주세요.</span>' : "비밀번호를 잊으셨으면 아세테크 담당자에게 문의해 주세요."}</p>
       ${phoneVerify ? '<p class="ppback" hidden><a href="#" id="ppBack">로그인으로 돌아가기</a></p>' : ""}
     </div></div>`;
+  }
+  /* ONE ID 중계기 호출. 중계기가 없는 곳(GitHub Pages 등)에서는 null → 기존 비밀번호 로그인으로 진행 */
+  const companyMail = e => /^[^@\s]+@asetec\.co\.kr$/i.test(e) && !SHARED_ACCOUNTS.includes(e);
+  async function oneIdCall(path, body){
+    let r;
+    try{
+      r = await fetch(oneIdLogin + path, {method:"POST", credentials:"same-origin", headers:{"Content-Type":"application/json"}, body:JSON.stringify(body)});
+    }catch{ return null }
+    if(r.status === 404 || r.status === 405) return null;
+    let data;
+    try{ data = await r.json() }catch{ return null }
+    return {status:r.status, data:data || {}};
+  }
+  async function oneIdFinish(res){
+    if(res.status === 200 && res.data.must_change_password === true) return "change";
+    if(res.status !== 200) throw new Error(res.data.error || "회사 계정으로 로그인하지 못했습니다.");
+    const {access_token, refresh_token} = res.data;
+    if(!access_token || !refresh_token) throw new Error("회사 계정으로 로그인하지 못했습니다.");
+    const {error} = await sb.auth.setSession({access_token, refresh_token});
+    if(error) throw new Error("로그인 정보를 저장하지 못했습니다. 다시 시도해 주세요.");
+    location.reload();
+    return "done";
   }
   async function invokeGate(name, body, fallback){
     const {data, error} = await sb.functions.invoke(name, {body});
@@ -225,7 +252,7 @@
     g.innerHTML = gateHTML();
     const app = document.querySelector(".app");
     if(app) app.inert = true;
-    let mode = initialMode, codeSent = false, smsSent = false, smsTimer = null;
+    let mode = initialMode, codeSent = false, smsSent = false, smsTimer = null, oneCurrent = "";
     const f = g.querySelector("#ppForm"), err = g.querySelector("#ppErr"), go = g.querySelector(".ppgo");
     const copy = g.querySelector(".ppsub"), again = g.querySelector("#ppCodeAgain");
     const tabButtons = [...g.querySelectorAll(".pptabs button")];
@@ -241,32 +268,35 @@
         tab.classList.toggle("on", tab.dataset.t === mode);
         tab.setAttribute("aria-pressed", tab.dataset.t === mode);
       });
-      const reset = mode === "reset";
-      toggleFields(".pppw", !staff);
+      const reset = mode === "reset", oneChange = mode === "onechange";
+      toggleFields(".pppw", !staff && !oneChange);
+      if(oneIdLogin) toggleFields(".ppone", oneChange);
+      g.querySelector(".pptabs").hidden = reset || oneChange;
       toggleFields(".ppup", mode === "up" || reset);
       if(reset) toggleFields(".ppup:has(input[name=code])", false);
       if(phoneVerify){
         toggleFields(".ppphone", mode === "up" || reset);
         toggleFields(".ppsms", (mode === "up" || reset) && smsSent);
         g.querySelector(".ppback").hidden = !reset;
-        g.querySelector(".pptabs").hidden = reset;
       }
       g.querySelectorAll("#ppForm > label:first-of-type").forEach(l => l.hidden = reset);
       f.elements.email.required = !reset; f.elements.email.disabled = reset;
       toggleFields(".ppstaff", staff);
       toggleFields(".ppcode", staff && codeSent);
-      f.elements.email.readOnly = staff && codeSent;
+      f.elements.email.readOnly = (staff && codeSent) || oneChange;
       f.elements.email.type = staff ? "email" : "text";
       f.elements.email.autocomplete = staff ? "email" : "username";
       g.querySelector(".ppEmailLabel").textContent = staff ? "회사 이메일" : "이메일 또는 아이디";
       f.elements.pw.autocomplete = (mode === "up" || reset) ? "new-password" : "current-password";
       g.querySelector(".pppw").firstChild.textContent = reset ? "새 비밀번호" : "비밀번호";
-      copy.textContent = staff ? (codeSent ? "회사 메일로 받은 인증번호를 입력하고 개인 비밀번호를 설정하세요." : "등록된 회사 이메일과 받은 초기 비밀번호를 입력하세요.")
+      copy.textContent = oneChange ? "처음 로그인하셨습니다. 앞으로 위키와 파트너풀에 함께 쓸 새 비밀번호를 정해 주세요."
+        : staff ? (codeSent ? "회사 메일로 받은 인증번호를 입력하고 개인 비밀번호를 설정하세요." : "등록된 회사 이메일과 받은 초기 비밀번호를 입력하세요.")
         : reset ? "가입할 때 인증한 휴대폰 번호로 인증번호를 받아 새 비밀번호를 정하세요."
-        : mode === "up" ? (phoneVerify ? "아세테크 담당자에게 받은 접속 코드와 휴대폰 문자 인증으로 가입해 주세요." : "아세테크 담당자에게 받은 접속 코드로 가입해 주세요.") : "시범 운영 중입니다. 이메일로 로그인해 주세요.";
+        : mode === "up" ? (phoneVerify ? "아세테크 담당자에게 받은 접속 코드와 휴대폰 문자 인증으로 가입해 주세요." : "아세테크 담당자에게 받은 접속 코드로 가입해 주세요.")
+        : oneIdLogin ? "아세테크 직원은 회사 메일과 위키(ONE ID) 비밀번호로 로그인합니다." : "시범 운영 중입니다. 이메일로 로그인해 주세요.";
       g.querySelector(".ppnote").hidden = mode !== "in";
       if(again) again.hidden = !(staff && codeSent);
-      go.textContent = staff ? (codeSent ? "개인 비밀번호 설정" : "인증번호 받기") : reset ? "새 비밀번호 저장" : mode === "up" ? "계정 만들기" : "로그인";
+      go.textContent = oneChange ? "비밀번호 정하고 로그인" : staff ? (codeSent ? "개인 비밀번호 설정" : "인증번호 받기") : reset ? "새 비밀번호 저장" : mode === "up" ? "계정 만들기" : "로그인";
       err.textContent = "";
     }
     tabButtons.forEach(b => b.onclick = () => {
@@ -326,6 +356,22 @@
       const o = Object.fromEntries(new FormData(f)); let email = String(o.email).trim().toLowerCase();
       if(mode !== "staff" && email && !email.includes("@")) email += "@asetec.co.kr";
       try{
+        if(oneIdLogin && mode === "onechange"){
+          if(o.one_new !== o.one_confirm) throw new Error("새 비밀번호가 서로 다릅니다.");
+          const res = await oneIdCall("/change-password", {email, current:oneCurrent, password:o.one_new, confirm:o.one_confirm});
+          if(!res) throw new Error("회사 계정 확인 서버에 연결할 수 없습니다. 잠시 후 다시 시도해 주세요.");
+          if(res.status === 401){ oneCurrent = ""; mode = "in"; showMode(); throw new Error(res.data.error || "메일 주소 또는 비밀번호를 확인하세요.") }
+          await oneIdFinish(res);
+          return;
+        }
+        if(oneIdLogin && mode === "in" && companyMail(email)){
+          const res = await oneIdCall("/sign-in", {email, password:o.pw});
+          if(res){
+            if(await oneIdFinish(res) === "change"){ oneCurrent = o.pw; mode = "onechange"; showMode(); f.elements.one_new.focus() }
+            return;
+          }
+          // 중계기가 없는 주소: 아래 기존 비밀번호 로그인으로 진행
+        }
         if(mode === "staff"){
           const setup = {email, initial_password:o.initial_password};
           if(!codeSent){
