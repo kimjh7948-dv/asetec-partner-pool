@@ -15,6 +15,7 @@
 - 켜는 순서: ① `supabase/migrations/20261215090000_phone_verify_signup.sql` 적용 ② `pp-signup` 함수 배포 ③ Edge Function 시크릿 `SOLAPI_API_KEY`, `SOLAPI_API_SECRET`, `SOLAPI_SENDER`(등록한 발신번호, 숫자만) 등록 ④ `config.js`의 `phoneVerify`를 `true`로.
 - 시크릿이 없으면 서버는 예전처럼 접속 코드만으로 가입을 받습니다. 되돌리기: `phoneVerify: false` + 시크릿 삭제(가입 방식 즉시 원복), 표까지 지우려면 `supabase/rollback/20261215090000_phone_verify_signup_down.sql`.
 - 휴대폰 인증 없이 가입한 기존 계정은 문자 재설정 대상이 아닙니다(관리자가 재설정).
+- **회사 나스 경유 (2026-12-21)**: 솔라피는 문자 발송 권한을 '허용 IP'가 등록된 키에만 줍니다. Supabase Edge Function은 고정 IP가 없어서, 서명은 함수에서 만들고 요청은 회사 나스의 `pp-sms` 중계기(`nas/sms-relay.mjs`, 경로 `/sms-relay/send`)가 솔라피로 전달합니다. 솔라피에는 회사 공인 IP를 등록합니다. 시크릿 `SMS_RELAY_URL`(예: `https://aseon.synology.me:18445/sms-relay/send`)과 `SMS_RELAY_TOKEN`(나스 compose의 `RELAY_TOKEN`과 같은 값)이 있으면 중계기로, 없으면 솔라피로 직접 보냅니다. 나스에는 솔라피 Secret을 두지 않습니다. 회사 공인 IP가 바뀌면 솔라피 허용 IP도 바꿔야 합니다.
 
 ### 내 계정 설정
 

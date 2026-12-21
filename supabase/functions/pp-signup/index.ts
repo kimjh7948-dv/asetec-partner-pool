@@ -8,6 +8,10 @@
 // 문자 발송: 솔라피(SOLAPI). 아래 3개 시크릿이 모두 있어야 휴대폰 인증이 켜집니다.
 //   SOLAPI_API_KEY, SOLAPI_API_SECRET, SOLAPI_SENDER(솔라피에 등록한 발신번호, 숫자만)
 // 시크릿이 없으면 예전처럼 접속 코드만으로 가입합니다(배포 순서와 무관하게 사이트가 멈추지 않게 하기 위함).
+//
+// 회사 나스 경유(SMS_RELAY_URL + SMS_RELAY_TOKEN): 솔라피는 문자 발송 키에 '허용 IP'를 반드시 등록하게 하는데
+// Supabase Edge Function은 고정 IP가 없다. 그래서 서명(HMAC)은 여기서 만들고, 실제 요청은 회사 나스
+// (고정 공인 IP)의 pp-sms 중계기가 솔라피로 그대로 전달한다. 솔라피 Secret은 나스에 두지 않는다.
 import { createClient } from "npm:@supabase/supabase-js@2.120.0";
 
 const cors = {
@@ -31,6 +35,8 @@ const PER_IP_HOUR = 20;          // 같은 접속 위치 1시간 발송 한도
 const SOLAPI_KEY = Deno.env.get("SOLAPI_API_KEY") || "";
 const SOLAPI_SECRET = Deno.env.get("SOLAPI_API_SECRET") || "";
 const SOLAPI_SENDER = (Deno.env.get("SOLAPI_SENDER") || "").replace(/\D/g, "");
+const RELAY_URL = (Deno.env.get("SMS_RELAY_URL") || "").trim();
+const RELAY_TOKEN = (Deno.env.get("SMS_RELAY_TOKEN") || "").trim();
 const smsReady = !!(SOLAPI_KEY && SOLAPI_SECRET && SOLAPI_SENDER);
 // 설정이 빠졌을 때 어느 이름이 없는지만 알려줌 (값은 절대 노출하지 않음)
 const smsMissing = [["SOLAPI_API_KEY", SOLAPI_KEY], ["SOLAPI_API_SECRET", SOLAPI_SECRET], ["SOLAPI_SENDER", SOLAPI_SENDER]]
@@ -74,24 +80,27 @@ async function sendSms(phone: string, text: string): Promise<boolean> {
   const date = new Date().toISOString();
   const salt = crypto.randomUUID().replace(/-/g, "");
   const signature = await hmacHex(SOLAPI_SECRET, date + salt);
+  const viaRelay = !!(RELAY_URL && RELAY_TOKEN);
   try {
-    const r = await fetch("https://api.solapi.com/messages/v4/send", {
+    const r = await fetch(viaRelay ? RELAY_URL : "https://api.solapi.com/messages/v4/send", {
       method: "POST",
       headers: {
         "Content-Type": "application/json",
         Authorization: `HMAC-SHA256 apiKey=${SOLAPI_KEY}, date=${date}, salt=${salt}, signature=${signature}`,
+        ...(viaRelay ? { "X-Relay-Token": RELAY_TOKEN } : {}),
       },
+      signal: AbortSignal.timeout(15000),
       body: JSON.stringify({ message: { to: domestic(phone), from: SOLAPI_SENDER, text } }),
     });
     const out = await r.json().catch(() => ({}));
     const status = String(out?.statusCode || "");
     if (!r.ok || (status && !status.startsWith("2"))) {
-      console.error("solapi send failed", r.status, status, out?.errorCode || "", out?.statusMessage || out?.errorMessage || "");
+      console.error("solapi send failed", viaRelay ? "(relay)" : "", r.status, status, out?.errorCode || "", out?.statusMessage || out?.errorMessage || "");
       return false;
     }
     return true;
   } catch (e) {
-    console.error("solapi send error", String(e));
+    console.error("solapi send error", viaRelay ? "(relay)" : "", String(e));
     return false;
   }
 }
